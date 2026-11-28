@@ -107,7 +107,7 @@ Any website the student visits can try to call `127.0.0.1:4317`, and a DNS-rebin
 4. Run `claude --version` and require at least `MIN_CLAUDE_CODE_VERSION` (2.1.280, what Rakazo needs for the same flags, until the spike sets a final value). On Windows only the native `claude.exe` is supported, because `cmd.exe` can't pass a multi-line system prompt.
 
 ### 5.2 Install (when missing)
-The connection card shows **"Install Claude Code"**: the exact official command, a consent checkbox, then a run with live output streamed to the page.
+The connection card has one button, **"Connect my Claude plan"**: it installs Claude Code if it is missing or too old, opens the sign-in, and switches TutorAI to the plan once signed in. While Claude Code is missing, the exact official install command is shown under the button, and the click is the consent to run it; the install output is streamed to the page (under "Install details").
 - macOS/Linux: `curl -fsSL https://claude.ai/install.sh | bash`
 - Windows: `powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"`
 
