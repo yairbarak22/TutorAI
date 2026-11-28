@@ -230,6 +230,10 @@ export const MoodleContents = z.object({
 });
 export type MoodleContents = z.infer<typeof MoodleContents>;
 
+/** The course's lecture recordings in Panopto, as rows of the file list (docs/rfc-panopto.md §6). */
+export const MoodleRecordings = z.object({ files: z.array(RemoteFile) });
+export type MoodleRecordings = z.infer<typeof MoodleRecordings>;
+
 export const MoodleDownloadRequest = z.object({
   site: z.string().max(300),
   remoteCourseId: z.number().int().positive(),
@@ -238,6 +242,8 @@ export const MoodleDownloadRequest = z.object({
   courseId: z.number().int().positive(),
   /** Hashes of the sources already in that course, so a duplicate is never written. */
   knownHashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(5000),
+  /** The interface language: a transcript's name and notes are written in it. */
+  lang: z.enum(["he", "en"]).optional(),
 });
 export type MoodleDownloadRequest = z.infer<typeof MoodleDownloadRequest>;
 

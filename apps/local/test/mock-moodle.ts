@@ -6,6 +6,10 @@ import { createServer, type Server } from "node:http";
  * configuration, the launch page, the REST endpoint for the three calls TutorAI uses, and the
  * token file endpoint. Tests point TutorAI at it with TUTORAI_TEST=1, TUTORAI_MOODLE_ALLOW_LOCAL=1
  * and TUTORAI_MOODLE_TEST_SITES. Nothing here is real course material.
+ *
+ * It also stands in for Panopto (docs/rfc-panopto.md §2), on the same host: an LTI module with
+ * `panopto: true` launches to `/Panopto/LTI/LTI.aspx`, which sets a session cookie and redirects to the
+ * course folder; `GetSessions` lists `recordings`, and `GenerateSRT.ashx` serves their captions.
  */
 export interface MockFile {
   filename: string;
@@ -25,15 +29,30 @@ export interface MockModule {
   name: string;
   uservisible?: boolean;
   files?: MockFile[];
+  /** An LTI module that opens Panopto (otherwise an LTI module opens a tool somewhere else). */
+  panopto?: boolean;
+}
+export interface MockRecording {
+  id: string;
+  name: string;
+  /** Seconds since 1970. */
+  start: number;
+  seconds: number;
+  /** Captions as SRT; none when absent. */
+  srt?: string;
 }
 export interface MockCourse {
   id: number;
   shortname: string;
   fullname: string;
   sections: { name: string; modules: MockModule[] }[];
+  /** The recordings in this course's Panopto folder. */
+  recordings?: MockRecording[];
 }
 
 export type MockFault = "none" | "expired" | "maintenance" | "policy" | "challenge" | "429" | "redirectAway" | "fileJsonError" | "hugeFileError" | "nofunctions";
+/** Panopto: forget the session once (the next request needs a new launch), or refuse every launch. */
+export type MockPanoptoFault = "none" | "sessionEnds" | "down";
 
 export interface MockMoodle {
   base: string;
@@ -43,6 +62,7 @@ export interface MockMoodle {
   /** Replaces the public configuration (object), or serves this text instead of JSON (string). */
   config: Record<string, unknown> | string | null;
   fault: MockFault;
+  panoptoFault: MockPanoptoFault;
   courses: MockCourse[];
   requests: { method: string; path: string; query: string; body: string; userAgent: string }[];
   /** The link the launch page hands back for this passport. */
@@ -52,6 +72,17 @@ export interface MockMoodle {
 
 const md5 = (s: string) => createHash("md5").update(s).digest("hex");
 export const FAKE_PDF = (label: string) => Buffer.from(`%PDF-1.4\n% ${label}\n`);
+
+/** Synthetic captions in Panopto's shape: the auto-generated notice, then the lines. */
+export const fakeSrt = (lines: string[]) =>
+  ["1\n00:00:00,000 --> 00:00:03,000\n[Auto-generated transcript. Edits may have been applied for clarity.]", ...lines.map((l, i) => `${i + 2}\n00:${String(Math.floor((i * 70) / 60)).padStart(2, "0")}:${String((i * 70) % 60).padStart(2, "0")},000 --> 00:${String(Math.floor((i * 70 + 4) / 60)).padStart(2, "0")}:${String((i * 70 + 4) % 60).padStart(2, "0")},000\n${l}`)].join("\n\n") + "\n";
+
+export const MOCK_FOLDER = "5b1e8c2a-0d4f-4e6a-9c3b-7a2d1f0e9b8c";
+export const defaultRecordings = (): MockRecording[] => [
+  { id: "a1b2c3d4-0000-4000-8000-000000000001", name: "הרצאה 1 - מכונות טיורינג", start: 1790000000, seconds: 5400, srt: fakeSrt(["שלום, היום נגדיר מכונת טיורינג.", "למכונה יש סרט אינסופי וראש קורא.", "בפעם הבאה נדבר על הכרעה."]) },
+  { id: "a1b2c3d4-0000-4000-8000-000000000002", name: "הרצאה 2 - בעיית העצירה", start: 1790600000, seconds: 5200, srt: fakeSrt(["בעיית העצירה אינה כריעה.", "נוכיח זאת בלכסון."]) },
+  { id: "a1b2c3d4-0000-4000-8000-000000000003", name: "בדיקת סאונד", start: 1790700000, seconds: 7 },
+];
 
 export const defaultCourses = (): MockCourse[] => [
   {
@@ -78,7 +109,13 @@ export const defaultCourses = (): MockCourse[] => [
       },
     ],
   },
-  { id: 102, shortname: "CT-2027", fullname: "תורת הסיבוכיות", sections: [{ name: "כללי", modules: [{ id: 21, modname: "forum", name: "הודעות" }] }] },
+  {
+    id: 102,
+    shortname: "CT-2027",
+    fullname: "תורת הסיבוכיות",
+    sections: [{ name: "כללי", modules: [{ id: 21, modname: "forum", name: "הודעות" }, { id: 22, modname: "lti", name: "Panopto 2027", panopto: true }, { id: 23, modname: "lti", name: "Zoom 2027" }] }],
+    recordings: defaultRecordings(),
+  },
 ];
 
 export async function startMockMoodle(port = 0, courses: () => MockCourse[] = defaultCourses): Promise<MockMoodle> {
@@ -90,6 +127,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
     fullName: "סטודנט לדוגמה",
     config: null,
     fault: "none",
+    panoptoFault: "none",
     courses: courses(),
     requests: [],
     launchLink(passport, o = {}) {
@@ -127,7 +165,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         userid: 7,
         release: "4.5.16 (Build: 20261112)",
         downloadfiles: 1,
-        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents"]).map((name) => ({ name, version: "2024100700" })),
+        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents", "mod_lti_get_ltis_by_courses", "mod_lti_get_tool_launch_data"]).map((name) => ({ name, version: "2024100700" })),
       };
     if (fn === "core_enrol_get_users_courses") {
       if (params.get("userid") !== "7") return [];
@@ -149,7 +187,29 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         })),
       }));
     }
+    if (fn === "mod_lti_get_ltis_by_courses") {
+      const ids = [...params.entries()].filter(([k]) => k.startsWith("courseids[")).map(([, v]) => Number(v));
+      return {
+        ltis: mock.courses
+          .filter((c) => ids.includes(c.id))
+          .flatMap((c) => c.sections.flatMap((s) => s.modules.filter((m) => m.modname === "lti").map((m) => ({ id: 900 + m.id, coursemodule: m.id, course: c.id, name: m.name, intro: "" })))),
+        warnings: [],
+      };
+    }
+    if (fn === "mod_lti_get_tool_launch_data") {
+      const mod = mock.courses.flatMap((c) => c.sections.flatMap((s) => s.modules)).find((m) => 900 + m.id === Number(params.get("toolid")));
+      if (!mod) return { exception: "moodle_exception", errorcode: "invalidrecord", message: "no tool" };
+      const endpoint = mod.panopto ? `${mock.base}/Panopto/LTI/LTI.aspx` : "https://zoom.example.org/lti/launch";
+      return { endpoint, parameters: [{ name: "lti_message_type", value: "basic-lti-launch-request" }, { name: "resource_link_id", value: mod.id }, { name: "oauth_signature", value: `sig-${mod.id}` }] };
+    }
     return { exception: "moodle_exception", errorcode: "invalidrecord", message: `unknown function ${fn}` };
+  };
+
+  /* ---------- Panopto ---------- */
+  const sessions = new Map<string, number>(); // cookie value → course id
+  const panoptoCourse = (cookieHeader: string | undefined) => {
+    const v = /\.ASPXAUTH=([^;]+)/.exec(cookieHeader ?? "")?.[1];
+    return v ? sessions.get(v) : undefined;
   };
 
   const findFile = (path: string): MockFile | undefined => {
@@ -175,9 +235,12 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
 
       if (url.pathname === "/__mock" && req.method === "POST") {
         // The E2E drives the mock from another process.
-        const cmd = JSON.parse(body || "{}") as { reset?: boolean; fault?: MockFault; config?: MockMoodle["config"]; addFile?: { moduleId: number; filename: string; base64: string; modified?: number } };
+        const cmd = JSON.parse(body || "{}") as { reset?: boolean; fault?: MockFault; panoptoFault?: MockPanoptoFault; config?: MockMoodle["config"]; addFile?: { moduleId: number; filename: string; base64: string; modified?: number } };
+        if (cmd.panoptoFault) mock.panoptoFault = cmd.panoptoFault;
         if (cmd.reset) {
           mock.fault = "none";
+          mock.panoptoFault = "none";
+          sessions.clear();
           mock.config = null;
           mock.courses = initialCourses();
         }
@@ -203,6 +266,51 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         // Like launch.php?confirmed=1 after sign-in: a page with the link, clicked by script.
         const link = mock.launchLink(url.searchParams.get("passport") ?? "");
         return html(`<!doctype html><html lang="he" dir="rtl"><title>Mock Moodle</title><body><div class="box"><a id="launchapp" href="${link}">לחצו כאן להפעלת האפליקציה</a></div><script>window.name="opener:"+(window.opener===null?"none":"present")</script></body></html>`);
+      }
+      if (url.pathname === "/Panopto/LTI/LTI.aspx" && req.method === "POST") {
+        const form = new URLSearchParams(body);
+        const mod = mock.courses.flatMap((c) => c.sections.flatMap((s) => s.modules.map((m) => ({ c, m })))).find(({ m }) => m.panopto && `sig-${m.id}` === form.get("oauth_signature"));
+        if (!mod || mock.panoptoFault === "down") return html("<html>LTI launch failed</html>", 500);
+        const cookie = `auth-${mod.c.id}-${sessions.size + 1}`;
+        sessions.set(cookie, mod.c.id);
+        res.writeHead(302, { location: "/Panopto/Pages/Auth/CookieCheck.aspx", "set-cookie": [`.ASPXAUTH=${cookie}; path=/; HttpOnly`] });
+        return res.end();
+      }
+      if (url.pathname === "/Panopto/Pages/Auth/CookieCheck.aspx") {
+        if (panoptoCourse(req.headers.cookie) === undefined) return html("<html>cookies needed</html>", 400);
+        res.writeHead(302, { location: `/Panopto/Pages/Sessions/List.aspx?embedded=1#folderID=%22${MOCK_FOLDER}%22` });
+        return res.end();
+      }
+      if (url.pathname === "/Panopto/Pages/Sessions/List.aspx") return html("<!doctype html><html><body>Panopto folder</body></html>");
+      if (url.pathname === "/Panopto/Services/Data.svc/GetSessions" && req.method === "POST") {
+        const courseId = panoptoCourse(req.headers.cookie);
+        if (courseId === undefined) return json({ Message: "Authentication failed" }, 401);
+        const q = (JSON.parse(body || "{}") as { queryParameters?: { folderID?: string; page?: number; maxResults?: number } }).queryParameters ?? {};
+        if (q.folderID !== MOCK_FOLDER) return json({ d: { TotalNumber: 0, Results: [] } });
+        const all = mock.courses.find((c) => c.id === courseId)?.recordings ?? [];
+        const per = q.maxResults ?? 25;
+        const page = all.slice((q.page ?? 0) * per, ((q.page ?? 0) + 1) * per);
+        return json({
+          d: {
+            __type: "SessionsResult",
+            TotalNumber: all.length,
+            Results: page.map((r) => ({ __type: "Session", DeliveryID: r.id, SessionID: `s-${r.id}`, SessionName: r.name, StartTime: `/Date(${r.start * 1000})/`, Duration: r.seconds + 0.25, HasCaptions: !!r.srt, IsBroadcast: false, ViewerUrl: `${mock.base}/Panopto/Pages/Viewer.aspx?id=${r.id}`, FolderID: MOCK_FOLDER })),
+          },
+        });
+      }
+      if (url.pathname === "/Panopto/Pages/Transcription/GenerateSRT.ashx") {
+        const courseId = panoptoCourse(req.headers.cookie);
+        if (mock.panoptoFault === "sessionEnds") {
+          mock.panoptoFault = "none";
+          sessions.clear();
+        }
+        if (courseId === undefined || panoptoCourse(req.headers.cookie) === undefined) {
+          res.writeHead(302, { location: "/Panopto/Pages/Auth/Login.aspx" });
+          return res.end();
+        }
+        const rec = mock.courses.find((c) => c.id === courseId)?.recordings?.find((r) => r.id === url.searchParams.get("id"));
+        res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+        return res.end(rec?.srt ?? "");
       }
       if (url.pathname === "/webservice/rest/server.php") {
         if (req.method !== "POST" || url.search) return json({ exception: "x", errorcode: "invalidparameter", message: "POST only" });

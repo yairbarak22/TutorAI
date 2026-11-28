@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LaunchData, LtiList } from "./panopto.ts";
 import { type MoodleErrorKind, RawContents, RawCourse, type RemoteCourse, SiteInfo } from "./schemas.ts";
 
 /** The three calls every Moodle client uses, plus the settings that make names single-language. */
@@ -124,6 +125,16 @@ export class MoodleClient {
 
   contents(courseId: number): Promise<RawContents> {
     return this.call("core_course_get_contents", { courseid: courseId }, RawContents);
+  }
+
+  /** The course's external tools (LTI). Used to find its Panopto activities (docs/rfc-panopto.md §6). */
+  async ltis(courseId: number): Promise<LtiList["ltis"]> {
+    return (await this.call("mod_lti_get_ltis_by_courses", { courseids: [courseId] }, LtiList)).ltis.filter((l) => l.course === courseId);
+  }
+
+  /** The signed launch of one tool, as the Moodle app opens it. Reads only; secret: never logged. */
+  launchData(toolId: number): Promise<LaunchData> {
+    return this.call("mod_lti_get_tool_launch_data", { toolid: toolId }, LaunchData);
   }
 }
 

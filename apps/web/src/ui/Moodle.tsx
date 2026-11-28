@@ -43,6 +43,10 @@ export function moodleProblem(kind: string | undefined, about: "file" | "signin"
       return t("התוכן שהתקבל אינו הקובץ שציפינו לו.", "What came back isn't the file we expected.");
     case "not_listed":
       return t("הקובץ כבר לא מופיע ב-Moodle. בדקו שוב את הרשימה.", "This file is no longer listed in Moodle. Check the list again.");
+    case "no_transcript":
+      return t("להקלטה הזו אין תמלול ב-Panopto.", "This recording has no transcript in Panopto.");
+    case "panopto_unavailable":
+      return t("לא הצלחנו לפתוח את ההקלטות ב-Panopto. הקבצים לא הושפעו; נסו שוב מאוחר יותר.", "We couldn't open the recordings in Panopto. Your files aren't affected; try again later.");
     case "save":
       return t("לא הצלחנו לשמור את הנתונים, אז עצרנו את הייבוא. בדקו את תיקיית הנתונים ונסו שוב.", "We couldn't save your data, so the import stopped. Check your data folder and try again.");
     default:

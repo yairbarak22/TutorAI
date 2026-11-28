@@ -13,17 +13,26 @@ import {
   isSiteFileUrl,
   moodleErrorOf,
   safeName,
+  deliveryIdOf,
+  hasWords,
+  isRecordingKey,
+  recordingFiles,
+  srtToMarkdown,
   MAX_FILE_BYTES,
+  MAX_PANOPTO_ACTIVITIES,
+  type LaunchData,
+  type Recording,
   SUPPORTED_EXTENSIONS,
   type MoodleErrorKind,
   type MoodleFetch,
 } from "@tutorai/moodle";
-import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
+import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleRecordings, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
 import { loadSettings } from "../config.ts";
 import { DataFolder, PathError, TooLargeError } from "../fs/folder.ts";
 import { log } from "../log.ts";
 import { createHandler, type Handler } from "./handler/index.ts";
 import { MoodleHttp, type SiteAccess } from "./http.ts";
+import { Panopto, PanoptoSessionEnded } from "./panopto.ts";
 import { Sites } from "./sites.ts";
 import { listConnections, readConnection, removeAllConnections, removeConnection, writeConnection, type Connection } from "./tokens.ts";
 
@@ -39,6 +48,10 @@ const CONTENTS_TTL_MS = 10 * 60_000;
 const STALE_PART_MS = 60 * 60_000;
 /** The file endpoint's own error answers are small; anything longer is not one. */
 const FILE_ERROR_MAX_BYTES = 64 * 1024;
+
+/** Panopto transcripts: on unless TUTORAI_PANOPTO=off (docs/rfc-panopto.md D7). */
+export const panoptoEnabled = () => process.env.TUTORAI_PANOPTO !== "off";
+const MAX_TRANSCRIPT_BYTES = 5 * 1024 * 1024;
 
 export const moodleTestMode = () => process.env.TUTORAI_TEST === "1" && process.env.TUTORAI_MOODLE_ALLOW_LOCAL === "1";
 
@@ -69,6 +82,8 @@ export interface MoodleService {
   disconnect(site: string): Promise<void>;
   courses(site: string, lang: "he" | "en"): Promise<RemoteCourse[]>;
   contents(site: string, remoteCourseId: number, lang: "he" | "en", fresh: boolean): Promise<MoodleContents>;
+  /** The course's lecture recordings in Panopto (docs/rfc-panopto.md §6). */
+  recordings(site: string, remoteCourseId: number, fresh: boolean): Promise<MoodleRecordings>;
   download(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal): Promise<void>;
   /**
    * Start-up and every exit: remove our sign-in handler and anything it left. `closing` also
@@ -107,6 +122,7 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
   const testMode = moodleTestMode;
   const http = new MoodleHttp({ userAgent: `TutorAI-Local/${opts.version} (+https://github.com/yairbarak22/TutorAI)`, testMode: testMode(), fetch: opts.fetch, sleep: opts.sleep, now });
   const sites = new Sites(http, { testMode: testMode(), now });
+  const panopto = new Panopto({ userAgent: `TutorAI-Local/${opts.version} (+https://github.com/yairbarak22/TutorAI)`, testMode: testMode(), fetch: opts.fetch, sleep: opts.sleep, now });
   const handler = opts.handler ?? createHandler({ command: opts.handlerCommand });
   const folder = opts.folder ?? (async () => new DataFolder((await loadSettings()).dataDir));
 
@@ -116,6 +132,9 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
   const fileUrls = new Map<string, Map<string, string>>();
   const contentsCache = new Map<string, { at: number; value: MoodleContents }>();
   const downloads = new Map<string, Set<AbortController>>();
+  /** key → recording per site and course, from the last listing. Never sent to the page. */
+  const recordingMaps = new Map<string, Map<string, Recording>>();
+  const recordingsCache = new Map<string, { at: number; value: MoodleRecordings }>();
   const courseKey = (site: string, course: number) => `${site}\n${course}`;
 
   const clearPending = async () => {
@@ -199,6 +218,114 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
     const value: MoodleContents = { files: flat.files, other: flat.other };
     contentsCache.set(`${courseKey(site, remoteCourseId)}\n${lang}`, { at: now(), value });
     return value;
+  }
+
+  /** The key of one Panopto activity's open folder. */
+  const folderKey = (site: string, cmid: number) => `${site}\n${cmid}`;
+
+  /** Opens (or reuses) the Panopto folder of one activity. `launch` is fetched from Moodle when needed. */
+  async function openFolder(site: string, cmid: number, launch: () => Promise<LaunchData>, reopen = false) {
+    const existing = reopen ? null : panopto.folder(folderKey(site, cmid));
+    return existing ?? panopto.open(folderKey(site, cmid), await launch());
+  }
+
+  async function loadRecordings(site: string, remoteCourseId: number): Promise<MoodleRecordings> {
+    const { connection, access } = await connected(site);
+    const client = new MoodleClient({ site, token: connection.token, lang: "en", fetch: fetchFor(access) });
+    let ltis: Awaited<ReturnType<MoodleClient["ltis"]>>;
+    try {
+      ltis = await withExpiry(connection, () => client.ltis(remoteCourseId));
+    } catch (e) {
+      // A site that doesn't offer the LTI calls simply has no recordings to show.
+      if (e instanceof MoodleError && (e.kind === "forbidden" || e.kind === "unsupported" || e.kind === "other")) return { files: [] };
+      throw e;
+    }
+    const map = new Map<string, Recording>();
+    const failures: MoodleErrorKind[] = [];
+    let found = 0;
+    // Newest activities first (a course may keep earlier years' folders too).
+    for (const lti of [...ltis].sort((a, b) => b.id - a.id)) {
+      if (found >= MAX_PANOPTO_ACTIVITIES) break;
+      try {
+        const launch = await withExpiry(connection, () => client.launchData(lti.id));
+        // Only a launch that goes to Panopto is ever sent; any other tool is left alone.
+        if (!panopto.isPanoptoLaunch(launch)) continue;
+        found++;
+        const activity = { cmid: lti.coursemodule, name: lti.name.slice(0, 120) || "Panopto" };
+        let folder = await openFolder(site, lti.coursemodule, async () => launch, true);
+        let recs: Recording[];
+        try {
+          recs = await panopto.recordings(folder, activity);
+        } catch (e) {
+          if (!(e instanceof PanoptoSessionEnded)) throw e;
+          folder = await openFolder(site, lti.coursemodule, () => withExpiry(connection, () => client.launchData(lti.id)), true);
+          recs = await panopto.recordings(folder, activity);
+        }
+        for (const r of recs) if (!map.has(r.key)) map.set(r.key, r);
+      } catch (e) {
+        if (e instanceof MoodleError && e.kind === "auth") throw e;
+        failures.push(e instanceof MoodleError ? e.kind : "panopto_unavailable");
+        log("warn", `panopto: ${e instanceof MoodleError ? e.message : e instanceof PanoptoSessionEnded ? "session ended" : "error"}`);
+      }
+    }
+    // Every Panopto activity failed: say so, and let the page keep what it knew.
+    if (found > 0 && failures.length >= found) throw new MoodleError(failures.includes("blocked") ? "blocked" : "panopto_unavailable", "all");
+    recordingMaps.set(courseKey(site, remoteCourseId), map);
+    const value: MoodleRecordings = { files: recordingFiles([...map.values()]) };
+    recordingsCache.set(courseKey(site, remoteCourseId), { at: now(), value });
+    return value;
+  }
+
+  /** One transcript as a Markdown file in the data folder (docs/rfc-panopto.md §7). */
+  async function downloadTranscript(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal, keep: (part: string | null, data: DataFolder | null) => void) {
+    const { connection, access } = await connected(req.site);
+    const id = deliveryIdOf(req.key);
+    if (!id) throw new MoodleError("not_listed", "key");
+    if (!recordingMaps.has(courseKey(req.site, req.remoteCourseId))) await loadRecordings(req.site, req.remoteCourseId);
+    const rec = recordingMaps.get(courseKey(req.site, req.remoteCourseId))?.get(req.key);
+    if (!rec) throw new MoodleError("not_listed", "key");
+    if (!rec.captions) throw new MoodleError("no_transcript");
+
+    const client = new MoodleClient({ site: req.site, token: connection.token, lang: "en", fetch: fetchFor(access) });
+    const launch = async () => {
+      const ltis = await withExpiry(connection, () => client.ltis(req.remoteCourseId));
+      const lti = ltis.find((l) => l.coursemodule === rec.cmid);
+      if (!lti) throw new MoodleError("not_listed", "activity");
+      return withExpiry(connection, () => client.launchData(lti.id));
+    };
+    let srt: string;
+    try {
+      srt = await panopto.captions(await openFolder(req.site, rec.cmid, launch), id, signal);
+    } catch (e) {
+      if (!(e instanceof PanoptoSessionEnded)) throw e;
+      try {
+        srt = await panopto.captions(await openFolder(req.site, rec.cmid, launch, true), id, signal);
+      } catch (again) {
+        throw again instanceof PanoptoSessionEnded ? new MoodleError("panopto_unavailable", "session") : again;
+      }
+    }
+    if (!hasWords(srt)) throw new MoodleError("no_transcript");
+
+    const lang = req.lang ?? "he";
+    const name = `${rec.name} (${lang === "he" ? "תמלול" : "transcript"}).md`;
+    const markdown = Buffer.from(srtToMarkdown(srt, { title: rec.name, start: rec.start, viewerUrl: rec.viewerUrl, lang }), "utf8");
+    if (markdown.length > MAX_TRANSCRIPT_BYTES) throw new MoodleError("too_large");
+    const data = await folder();
+    const dir = `courses/${req.courseId}/sources`;
+    await data.sweepParts(dir, STALE_PART_MS, now()).catch(() => {});
+    const got = await data.importStream(dir, (async function* () {
+      yield new Uint8Array(markdown);
+    })(), { maxBytes: MAX_TRANSCRIPT_BYTES });
+    keep(got.part, data);
+    if (req.knownHashes.includes(got.hash)) {
+      await data.discardPart(got.part);
+      keep(null, null);
+      return emit({ type: "duplicate", hash: got.hash });
+    }
+    const path = `${dir}/${got.hash.slice(0, 10)}-${safeName(name)}`;
+    await data.commitPart(got.part, path);
+    keep(null, null);
+    emit({ type: "done", path, hash: got.hash, size: got.size, name });
   }
 
   return {
@@ -291,6 +418,9 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       await removeConnection(site);
       for (const key of [...fileUrls.keys()]) if (key.startsWith(`${site}\n`)) fileUrls.delete(key);
       for (const key of [...contentsCache.keys()]) if (key.startsWith(`${site}\n`)) contentsCache.delete(key);
+      for (const key of [...recordingMaps.keys()]) if (key.startsWith(`${site}\n`)) recordingMaps.delete(key);
+      for (const key of [...recordingsCache.keys()]) if (key.startsWith(`${site}\n`)) recordingsCache.delete(key);
+      panopto.forget(`${site}\n`);
     },
 
     async courses(site, lang) {
@@ -308,6 +438,16 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       return loadContents(site, remoteCourseId, lang);
     },
 
+    async recordings(site, remoteCourseId, fresh) {
+      if (!panoptoEnabled()) return { files: [] };
+      const cached = recordingsCache.get(courseKey(site, remoteCourseId));
+      if (!fresh && cached && now() - cached.at < CONTENTS_TTL_MS) {
+        await connected(site);
+        return cached.value;
+      }
+      return loadRecordings(site, remoteCourseId);
+    },
+
     async download(req, emit, signal) {
       const ctrl = new AbortController();
       const abort = () => ctrl.abort();
@@ -318,6 +458,13 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       let part: string | null = null;
       let data: DataFolder | null = null;
       try {
+        if (isRecordingKey(req.key)) {
+          if (!panoptoEnabled()) throw new MoodleError("not_listed", "panopto-off");
+          return await downloadTranscript(req, emit, ctrl.signal, (p, d) => {
+            part = p;
+            data = d;
+          });
+        }
         const { connection, access } = await connected(req.site);
         if (!fileUrls.has(courseKey(req.site, req.remoteCourseId))) await loadContents(req.site, req.remoteCourseId, "en");
         const listed = fileUrls.get(courseKey(req.site, req.remoteCourseId));
@@ -416,6 +563,9 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       sites.forget();
       fileUrls.clear();
       contentsCache.clear();
+      recordingMaps.clear();
+      recordingsCache.clear();
+      panopto.forget();
     },
   };
 }

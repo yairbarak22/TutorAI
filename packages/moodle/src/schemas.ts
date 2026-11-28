@@ -12,6 +12,10 @@ export const MoodleErrorKind = z.enum([
   "too_large",
   "wrong_type",
   "not_listed",
+  /** Panopto: the recording has no captions (docs/rfc-panopto.md §8). */
+  "no_transcript",
+  /** Panopto: the recordings could not be opened or listed. */
+  "panopto_unavailable",
   "other",
 ]);
 export type MoodleErrorKind = z.infer<typeof MoodleErrorKind>;
@@ -42,6 +46,8 @@ export const RemoteFile = z.object({
   filepath: z.string(),
   size: z.number(),
   modified: z.number(),
+  /** Why it can't be imported, when the listing already says so (a recording without captions). */
+  note: z.enum(["no_transcript"]).optional(),
 });
 export type RemoteFile = z.infer<typeof RemoteFile>;
 

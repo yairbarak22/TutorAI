@@ -449,6 +449,101 @@ describe("courses and files", () => {
   });
 });
 
+describe("lecture transcripts from Panopto (docs/rfc-panopto.md)", () => {
+  const REC1 = "panopto:a1b2c3d4-0000-4000-8000-000000000001";
+  const REC3 = "panopto:a1b2c3d4-0000-4000-8000-000000000003";
+  const panoptoRequests = () => mock.requests.filter((r) => r.path.startsWith("/Panopto/"));
+
+  it("lists a course's recordings through its Panopto activity, and leaves other tools alone", async () => {
+    const site = await connect();
+    const { files } = await moodle.recordings(site, 102, false);
+    expect(files.map((f) => [f.key, f.filename, f.size, f.note ?? ""])).toEqual([
+      [REC1, "הרצאה 1 - מכונות טיורינג.md", 5400, ""],
+      ["panopto:a1b2c3d4-0000-4000-8000-000000000002", "הרצאה 2 - בעיית העצירה.md", 5200, ""],
+      [REC3, "בדיקת סאונד.md", 7, "no_transcript"],
+    ]);
+    expect(files[0]).toMatchObject({ cmid: 22, modname: "panopto", section: "Panopto 2027", modified: 1790000000 });
+    // The Zoom activity's launch was asked for (to see where it goes) but never sent.
+    expect(mock.requests.some((r) => r.body.includes("toolid=923"))).toBe(true);
+    expect(panoptoRequests().map((r) => r.path)).toEqual(["/Panopto/LTI/LTI.aspx", "/Panopto/Pages/Auth/CookieCheck.aspx", "/Panopto/Pages/Sessions/List.aspx", "/Panopto/Services/Data.svc/GetSessions"]);
+    // Nothing secret reaches the page.
+    expect(JSON.stringify(files)).not.toMatch(/sig-|ASPXAUTH|Viewer\.aspx|folder/i);
+  });
+
+  it("caches the list for ten minutes, and has nothing for a course without Panopto", async () => {
+    const site = await connect();
+    await moodle.recordings(site, 102, false);
+    await moodle.recordings(site, 102, false);
+    expect(panoptoRequests().filter((r) => r.path.endsWith("GetSessions"))).toHaveLength(1);
+    await moodle.recordings(site, 102, true);
+    expect(panoptoRequests().filter((r) => r.path.endsWith("GetSessions"))).toHaveLength(2);
+    expect(await moodle.recordings(site, 101, false)).toEqual({ files: [] });
+  });
+
+  it("imports a transcript as Markdown with times, a link and the automatic-transcript note", async () => {
+    const site = await connect();
+    const events = await download({ site, remoteCourseId: 102, key: REC1, lang: "he" });
+    const done = events.at(-1)!;
+    expect(done).toMatchObject({ type: "done", name: "הרצאה 1 - מכונות טיורינג (תמלול).md" });
+    const text = readFileSync(join(env.data, (done as { path: string }).path), "utf8");
+    expect(text).toContain("# הרצאה 1 - מכונות טיורינג");
+    expect(text).toContain(`[להקלטה](${mock.base}/Panopto/Pages/Viewer.aspx?id=a1b2c3d4-0000-4000-8000-000000000001)`);
+    expect(text).toContain("> תמלול אוטומטי");
+    expect(text).toContain("## 0:00\n\nשלום, היום נגדיר מכונת טיורינג. למכונה יש סרט אינסופי וראש קורא.");
+    expect(text).toContain("## 2:00\n\nבפעם הבאה נדבר על הכרעה.");
+    expect(text).not.toContain("Auto-generated");
+
+    // The same transcript again is a duplicate, and nothing is left behind.
+    const again = await download({ site, remoteCourseId: 102, key: REC1, knownHashes: [(done as { hash: string }).hash] });
+    expect(again.at(-1)).toEqual({ type: "duplicate", hash: (done as { hash: string }).hash });
+    expect(filesIn(sourcesDir()).filter((n) => n.endsWith(".part"))).toEqual([]);
+  });
+
+  it("says when a recording has no transcript, and refuses keys it didn't list", async () => {
+    const site = await connect();
+    expect((await download({ site, remoteCourseId: 102, key: REC3 })).at(-1)).toEqual({ type: "error", kind: "no_transcript" });
+    expect((await download({ site, remoteCourseId: 102, key: "panopto:ffffffff-0000-4000-8000-000000000009" })).at(-1)).toEqual({ type: "error", kind: "not_listed" });
+    expect((await download({ site, remoteCourseId: 102, key: "panopto:../../x" })).at(-1)).toEqual({ type: "error", kind: "not_listed" });
+  });
+
+  it("opens the folder again when Panopto's session ended", async () => {
+    const site = await connect();
+    await moodle.recordings(site, 102, false);
+    mock.panoptoFault = "sessionEnds";
+    expect((await download({ site, remoteCourseId: 102, key: REC1 })).at(-1)).toMatchObject({ type: "done" });
+    expect(panoptoRequests().filter((r) => r.path === "/Panopto/LTI/LTI.aspx")).toHaveLength(2);
+  });
+
+  it("stops listing after a fixed number of pages, even if Panopto keeps answering", async () => {
+    const site = await connect();
+    // 600 recordings: more than the 500 listed, in pages of 100.
+    mock.courses[1].recordings = Array.from({ length: 600 }, (_, i) => ({ id: `b0000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `R${i}`, start: 1790000000 + i, seconds: 60, srt: "x" }));
+    const { files } = await moodle.recordings(site, 102, true);
+    expect(files).toHaveLength(500);
+    expect(panoptoRequests().filter((r) => r.path.endsWith("GetSessions"))).toHaveLength(5);
+    expect(new Set(files.map((f) => f.key)).size).toBe(500);
+  });
+
+  it("reports Panopto being down without breaking anything else", async () => {
+    const site = await connect();
+    mock.panoptoFault = "down";
+    await expect(moodle.recordings(site, 102, true)).rejects.toMatchObject({ kind: "panopto_unavailable" });
+    expect((await moodle.contents(site, 102, "he", true)).files).toEqual([]);
+  });
+
+  it("is off with TUTORAI_PANOPTO=off", async () => {
+    const site = await connect();
+    process.env.TUTORAI_PANOPTO = "off";
+    try {
+      expect(await moodle.recordings(site, 102, true)).toEqual({ files: [] });
+      expect((await download({ site, remoteCourseId: 102, key: REC1 })).at(-1)).toEqual({ type: "error", kind: "not_listed" });
+      expect(panoptoRequests()).toHaveLength(0);
+    } finally {
+      delete process.env.TUTORAI_PANOPTO;
+    }
+  });
+});
+
 describe("downloading a file", () => {
   it("writes it into the course folder under its hash, and tells the page", async () => {
     const site = await connect();
@@ -618,7 +713,7 @@ describe("the rules around it", () => {
     expect(hostile.message).toBe("moodle: other (unknown)");
   });
 
-  it("only the Moodle transport file may use the unguarded fetch", () => {
+  it("only the Moodle and Panopto transport files may use the unguarded fetch", () => {
     const src = fileURLToPath(new URL("../src", import.meta.url));
     const users: string[] = [];
     const walk = (dir: string) => {
@@ -629,7 +724,7 @@ describe("the rules around it", () => {
       }
     };
     walk(src);
-    expect(users.sort()).toEqual(["moodle/http.ts", "net.ts"]);
+    expect(users.sort()).toEqual(["moodle/http.ts", "moodle/panopto.ts", "net.ts"]);
   });
 
   it("keeps Moodle secrets out of the log", () => {
@@ -638,6 +733,8 @@ describe("the rules around it", () => {
     );
     for (const secret of ["0123456789abcdef", "aaaabbbbcccc", "deadbeefdeadbeef", "PPPPPPPP", "hunter2", "QUJDREVG"]) expect(out).not.toContain(secret);
     expect(out).toContain("forcedownload=1");
+    const panopto = redact("launch oauth_signature=SIGSIGSIG&oauth_nonce=NONCE1 cookie: .ASPXAUTH=COOKIE123; ASP.NET_SessionId=SESS456");
+    for (const secret of ["SIGSIGSIG", "NONCE1", "COOKIE123", "SESS456"]) expect(panopto).not.toContain(secret);
   });
 
   it("streams a file into the folder safely", async () => {

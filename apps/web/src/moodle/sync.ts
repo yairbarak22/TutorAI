@@ -1,6 +1,6 @@
 import { safeMimeFor, type MoodleFileRow, type MoodleLink, type Source, type Store } from "@tutorai/core";
-import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest } from "@tutorai/local-api";
-import { cleanCourseName, isNew, looksLikeExam, planSync, type MoodleErrorKind, type RemoteCourse } from "@tutorai/moodle";
+import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest, MoodleRecordings } from "@tutorai/local-api";
+import { cleanCourseName, isNew, isRecordingKey, looksLikeExam, planSync, type MoodleErrorKind, type RemoteCourse } from "@tutorai/moodle";
 
 /**
  * What the page does with a linked Moodle course (docs/rfc-moodle.md §7.4): refresh the list of
@@ -13,6 +13,8 @@ export type Lang = "he" | "en";
 export interface SyncDeps {
   store: Store;
   contents(site: string, remoteCourseId: number, lang: Lang, fresh: boolean): Promise<MoodleContents>;
+  /** The course's lecture recordings (Panopto). Optional: without it, recordings are left as they are. */
+  recordings?(site: string, remoteCourseId: number, fresh: boolean): Promise<MoodleRecordings>;
   download(req: MoodleDownloadRequest): AsyncIterable<MoodleDownloadEvent>;
   /** Starts analysis of a new source (the existing ingestion queue). */
   enqueue(sourceId: number): void;
@@ -27,7 +29,7 @@ export interface SyncDeps {
 /** The kind of a failure, whatever threw it. */
 export function errorKindOf(e: unknown): MoodleErrorKind {
   const kind = (e as { kind?: string } | null)?.kind;
-  const known: MoodleErrorKind[] = ["auth", "unavailable", "policy", "forbidden", "blocked", "network", "unsupported", "too_large", "wrong_type", "not_listed", "other"];
+  const known: MoodleErrorKind[] = ["auth", "unavailable", "policy", "forbidden", "blocked", "network", "unsupported", "too_large", "wrong_type", "not_listed", "no_transcript", "panopto_unavailable", "other"];
   if (kind && (known as string[]).includes(kind)) return kind as MoodleErrorKind;
   return e instanceof TypeError ? "network" : "other";
 }
@@ -42,18 +44,35 @@ export function shouldRefresh(link: MoodleLink, now = new Date()): boolean {
 /** Rows the "N new files in Moodle" notice counts. */
 export const newFiles = (store: Store, courseId: number): MoodleFileRow[] => store.moodleFiles(courseId).filter(isNew);
 
+export interface RefreshResult extends MoodleContents {
+  /** Set when the recordings could not be listed this time (their rows were left as they were). */
+  recordingsProblem?: MoodleErrorKind;
+}
+
 /**
- * Asks Moodle what the course holds now and records what changed. Never downloads.
- * On failure the rows stay as they were and the error kind is kept on the link.
+ * Asks Moodle what the course holds now (its files, and its recordings in Panopto) and records what
+ * changed. Never downloads. On failure the rows stay as they were and the error kind is kept on the
+ * link; when only the recordings fail, the files are still updated and the recordings left alone.
  */
-export async function refreshCourse(deps: SyncDeps, courseId: number, fresh = true): Promise<MoodleContents> {
+export async function refreshCourse(deps: SyncDeps, courseId: number, fresh = true): Promise<RefreshResult> {
   const link = deps.store.moodleLink(courseId);
   if (!link) throw Object.assign(new Error("not linked"), { kind: "not_listed" });
   try {
     const contents = await deps.contents(link.site, link.remote_course_id, deps.lang(), fresh);
-    deps.store.applyMoodleChanges(courseId, planSync(contents.files, deps.store.moodleFiles(courseId)));
+    let recordings: MoodleRecordings | null = { files: [] };
+    let recordingsProblem: MoodleErrorKind | undefined;
+    if (deps.recordings) {
+      recordings = await deps.recordings(link.site, link.remote_course_id, fresh).catch((e: unknown) => {
+        recordingsProblem = errorKindOf(e);
+        if (recordingsProblem === "auth") throw e;
+        return null;
+      });
+    }
+    const known = deps.store.moodleFiles(courseId);
+    const plan = recordings ? planSync([...contents.files, ...recordings.files], known) : planSync(contents.files, known.filter((r) => !isRecordingKey(r.remote_key)));
+    deps.store.applyMoodleChanges(courseId, plan);
     deps.store.setMoodleSync(courseId, (deps.now?.() ?? new Date()).toISOString(), null);
-    return contents;
+    return recordingsProblem ? { ...contents, recordingsProblem } : contents;
   } catch (e) {
     deps.store.setMoodleSync(courseId, null, errorKindOf(e));
     throw e;
@@ -69,7 +88,8 @@ export interface ImportOutcome {
 }
 
 /** Sample exam when the file, its activity or its section says so. */
-export const guessKind = (row: Pick<MoodleFileRow, "filename" | "activity" | "section">): Source["kind"] => (looksLikeExam(row.filename, row.activity, row.section) ? "sample_exam" : "material");
+export const guessKind = (row: Pick<MoodleFileRow, "filename" | "activity" | "section"> & { remote_key?: string }): Source["kind"] =>
+  row.remote_key && isRecordingKey(row.remote_key) ? "material" : looksLikeExam(row.filename, row.activity, row.section) ? "sample_exam" : "material";
 
 /**
  * Downloads the chosen files one by one and hands each to the normal ingestion pipeline.
@@ -91,7 +111,7 @@ export async function importFiles(
     if (!row) continue;
     let final: MoodleDownloadEvent | null = null;
     try {
-      const request: MoodleDownloadRequest = { site: link.site, remoteCourseId: link.remote_course_id, key: row.remote_key, courseId, knownHashes: deps.store.sources(courseId).map((s) => s.hash) };
+      const request: MoodleDownloadRequest = { site: link.site, remoteCourseId: link.remote_course_id, key: row.remote_key, courseId, knownHashes: deps.store.sources(courseId).map((s) => s.hash), lang: deps.lang() };
       for await (const e of deps.download(request)) {
         if (e.type === "progress") onProgress?.(rowId, e.received, e.total);
         else final = e;
@@ -122,6 +142,8 @@ export async function importFiles(
       out.duplicates++;
     } else {
       if (final.kind === "too_large") deps.store.setMoodleFile(rowId, { state: "too_large", error: null });
+      // A recording without captions: marked so, and offered again if Panopto later lists captions.
+      else if (final.kind === "no_transcript") deps.store.setMoodleFile(rowId, { state: "unsupported", error: "no_transcript" });
       else deps.store.setMoodleFile(rowId, { state: "failed", error: final.kind });
       out.failed++;
       if (final.kind === "auth" || final.kind === "blocked") return { ...out, stopped: final.kind };

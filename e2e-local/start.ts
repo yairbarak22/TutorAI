@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { startMockOpenAI } from "../apps/local/test/mock-openai.ts";
-import { startMockMoodle, type MockCourse } from "../apps/local/test/mock-moodle.ts";
+import { defaultRecordings, startMockMoodle, type MockCourse } from "../apps/local/test/mock-moodle.ts";
 
 export const PORT = 4399;
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -50,7 +50,13 @@ const moodleCourses = (): MockCourse[] => [
       },
     ],
   },
-  { id: 102, shortname: "CT-2027", fullname: "תורת הסיבוכיות", sections: [{ name: "כללי", modules: [{ id: 21, modname: "forum", name: "הודעות" }] }] },
+  {
+    id: 102,
+    shortname: "CT-2027",
+    fullname: "תורת הסיבוכיות",
+    sections: [{ name: "כללי", modules: [{ id: 21, modname: "forum", name: "הודעות" }, { id: 22, modname: "lti", name: "Panopto 2027", panopto: true }] }],
+    recordings: defaultRecordings(),
+  },
 ];
 const moodle = await startMockMoodle(0, moodleCourses);
 const env = {

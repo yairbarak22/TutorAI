@@ -54,6 +54,44 @@ beforeEach(() => {
 const rows = () => store.moodleFiles(courseId);
 const row = (key: string) => rows().find((r) => r.remote_key === key)!;
 
+describe("lecture recordings (docs/rfc-panopto.md)", () => {
+  const REC = "panopto:a1b2c3d4-0000-4000-8000-000000000001";
+  const rec = (key: string, over: Partial<RemoteFile> = {}): RemoteFile => ({ key, cmid: 22, modname: "panopto", section: "Panopto 2027", activity: "Panopto 2027", filename: "מועד ב - חזרה.md", filepath: "/", size: 5400, modified: 1790000000, ...over });
+
+  it("lists recordings with the files; one without captions is marked up front", async () => {
+    deps.recordings = async () => ({ files: [rec(REC), rec("panopto:a1b2c3d4-0000-4000-8000-000000000003", { note: "no_transcript" })] });
+    await refreshCourse(deps, courseId);
+    expect(row(REC).state).toBe("new");
+    expect(row("panopto:a1b2c3d4-0000-4000-8000-000000000003").state).toBe("unsupported");
+    // A recording is study material even when its name sounds like an exam.
+    expect(guessKind(row(REC))).toBe("material");
+  });
+
+  it("keeps the recordings it knew when Panopto can't be reached, and still updates the files", async () => {
+    deps.recordings = async () => ({ files: [rec(REC)] });
+    await refreshCourse(deps, courseId);
+    deps.recordings = async () => {
+      throw Object.assign(new Error("x"), { kind: "panopto_unavailable" });
+    };
+    remote = [file("1:/lecture1.pdf")];
+    const result = await refreshCourse(deps, courseId);
+    expect(result.recordingsProblem).toBe("panopto_unavailable");
+    expect(row(REC).present).toBe(true);
+    expect(row("2:/exam-2025.pdf").present).toBe(false);
+  });
+
+  it("marks a recording without a transcript, and asks in the interface language", async () => {
+    deps.recordings = async () => ({ files: [rec(REC)] });
+    await refreshCourse(deps, courseId);
+    answers.set(REC, [{ type: "error", kind: "no_transcript" }]);
+    const out = await importFiles(deps, courseId, [row(REC).id]);
+    expect(out).toMatchObject({ failed: 1 });
+    expect(out.stopped).toBeUndefined();
+    expect(row(REC)).toMatchObject({ state: "unsupported", error: "no_transcript" });
+    expect(requests[0].lang).toBe("he");
+  });
+});
+
 describe("refresh", () => {
   it("records what Moodle lists and when, without downloading anything", async () => {
     await refreshCourse(deps, courseId);

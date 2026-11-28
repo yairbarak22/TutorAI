@@ -15,7 +15,8 @@ export const SUPPORTED_EXTENSIONS = ["pdf", "pptx", "docx", "txt", "md", "markdo
 export const extensionOf = (filename: string) => (filename.includes(".") ? filename.toLowerCase().split(".").pop()! : "");
 
 /** The state of a file seen for the first time, or seen again after it changed. */
-export function fresh(file: Pick<RemoteFile, "filename" | "size">): FileState {
+export function fresh(file: Pick<RemoteFile, "filename" | "size" | "note">): FileState {
+  if (file.note) return "unsupported";
   if (!SUPPORTED_EXTENSIONS.includes(extensionOf(file.filename))) return "unsupported";
   if (file.size > MAX_FILE_BYTES) return "too_large";
   return "new";
@@ -82,6 +83,8 @@ export function planSync(remote: RemoteFile[], known: KnownFile[]): SyncPlan {
       if (row.state === "imported" && !orphaned) u.changed = true;
       else u.state = fresh(f);
     } else if (orphaned) u.state = "skipped";
+    // Not changed, but now importable or no longer (a recording whose captions appeared or went).
+    else if ((row.state === "new" || row.state === "unsupported") && fresh(f) !== row.state) u.state = fresh(f);
     if (Object.keys(u).length > 1) plan.updates.push(u);
   }
 

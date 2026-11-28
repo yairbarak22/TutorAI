@@ -205,6 +205,7 @@ export class Engine {
     return {
       store: this.store,
       contents: (site, course, lang, fresh) => moodleApi.contents(site, course, lang, fresh),
+      recordings: (site, course, fresh) => moodleApi.recordings(site, course, fresh),
       download: (req) => moodleApi.download(req),
       enqueue: (id) => this.enqueue(id),
       flush: async () => {
