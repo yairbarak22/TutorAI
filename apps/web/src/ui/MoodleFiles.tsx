@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GraduationCap, RefreshCw } from "lucide-react";
+import { GraduationCap, RefreshCw, Video } from "lucide-react";
 import type { MoodleFileRow, Source } from "@tutorai/core";
 import type { MoodleContents } from "@tutorai/local-api";
-import { isNew } from "@tutorai/moodle";
+import { isNew, isRecordingKey } from "@tutorai/moodle";
 import { useEngine } from "../engine.ts";
 import { fmtDate, fmtTime, t } from "../i18n.tsx";
 import { dismissNew, errorKindOf, guessKind, refreshCourse, shouldRefresh, type ImportOutcome } from "../moodle/sync.ts";
@@ -17,12 +17,38 @@ import { Select } from "./Select.tsx";
  */
 
 const mb = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`);
+/** A lecture recording in Panopto (its transcript is what gets imported). */
+const isRecording = (r: Pick<MoodleFileRow, "remote_key">) => isRecordingKey(r.remote_key);
+/** For a recording, `size` is its length in seconds and `remote_modified` its start (docs/rfc-panopto.md §7). */
+const recordingLine = (r: MoodleFileRow) =>
+  [r.remote_modified ? fmtDate(new Date(r.remote_modified * 1000).toISOString()) : "", t(`${Math.max(1, Math.round(r.size / 60))} דק׳`, `${Math.max(1, Math.round(r.size / 60))} min`)].filter(Boolean).join(" · ");
+/** Hebrew "and": "ו-" before a number, "ו" before a word. */
+const andHe = (parts: string[]) => parts.reduce((a, p) => (a ? `${a} ${/^\d/.test(p) ? "ו-" : "ו"}${p}` : p), "");
+/** "3 new files and 2 new recordings in Moodle", or just one of them. */
+function newLine(rows: MoodleFileRow[]): string {
+  const recs = rows.filter(isRecording).length;
+  const files = rows.length - recs;
+  const he = andHe([files ? (files === 1 ? "קובץ חדש אחד" : `${files} קבצים חדשים`) : "", recs ? (recs === 1 ? "הקלטה חדשה אחת" : `${recs} הקלטות חדשות`) : ""].filter(Boolean));
+  const en = [files ? `${files} new ${files === 1 ? "file" : "files"}` : "", recs ? `${recs} new ${recs === 1 ? "recording" : "recordings"}` : ""].filter(Boolean).join(" and ");
+  return t(`${he} ב-Moodle`, `${en} in Moodle`);
+}
+/** "Import 2 files and 3 transcripts (4.1MB)". */
+function importLabel(chosen: MoodleFileRow[]): string {
+  const recs = chosen.filter(isRecording).length;
+  const files = chosen.length - recs;
+  const size = chosen.filter((r) => !isRecording(r)).reduce((a, r) => a + r.size, 0);
+  const he = andHe([files ? (files === 1 ? "קובץ אחד" : `${files} קבצים`) : "", recs ? (recs === 1 ? "תמלול אחד" : `${recs} תמלולים`) : ""].filter(Boolean));
+  const en = [files ? `${files} ${files === 1 ? "file" : "files"}` : "", recs ? `${recs} ${recs === 1 ? "transcript" : "transcripts"}` : ""].filter(Boolean).join(" and ");
+  const tail = files ? ` (${mb(size)})` : "";
+  return t(`ייבוא ${he}${tail}`, `Import ${en}${tail}`);
+}
 /** A file the student can tick: never imported, updated in Moodle, or failed last time. */
 const selectable = (r: MoodleFileRow) => r.present && (r.state === "new" || r.state === "failed" || r.state === "skipped" || (r.state === "imported" && r.changed));
 
-function otherLine(other: MoodleContents["other"]): string | null {
+function otherLine(other: MoodleContents["other"], panoptoActivities = 0): string | null {
   const parts: string[] = [];
-  const tools = Object.values(other.notImportable).reduce((a, n) => a + n, 0);
+  // Panopto activities are listed above as recordings, not counted here.
+  const tools = Math.max(0, Object.values(other.notImportable).reduce((a, n) => a + n, 0) - panoptoActivities);
   if (tools) parts.push(t(tools === 1 ? "פעילות אחת שאינה קובץ (כלי חיצוני, הקלטה, בוחן)" : `${tools} פעילויות שאינן קבצים (כלים חיצוניים, הקלטות, בחנים)`, `${tools} ${tools === 1 ? "activity that isn't a file" : "activities that aren't files"} (external tools, recordings, quizzes)`));
   if (other.textPages) parts.push(t(other.textPages === 1 ? "דף טקסט אחד" : `${other.textPages} דפי טקסט`, `${other.textPages} text ${other.textPages === 1 ? "page" : "pages"}`));
   if (other.links) parts.push(t(other.links === 1 ? "קישור אחד" : `${other.links} קישורים`, `${other.links} ${other.links === 1 ? "link" : "links"}`));
@@ -39,6 +65,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
   const [showAll, setShowAll] = useState(false);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [recordingsProblem, setRecordingsProblem] = useState<string | null>(null);
   const [other, setOther] = useState<MoodleContents["other"] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [kinds, setKinds] = useState<Map<number, Source["kind"]>>(new Map());
@@ -58,6 +85,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
     try {
       const contents = await refreshCourse(engine.moodleSync, courseId, true);
       setOther(contents.other);
+      setRecordingsProblem(contents.recordingsProblem ? moodleProblem(contents.recordingsProblem) : null);
       const now = engine.store.moodleFiles(courseId);
       // First look at a course: open the list with every importable file ticked.
       if (now.some(isNew)) {
@@ -104,7 +132,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
     );
 
   const chosen = visible.filter((r) => selected.has(r.id) && selectable(r));
-  const total = chosen.reduce((a, r) => a + r.size, 0);
+  const panoptoActivities = new Set(rows.filter(isRecording).map((r) => r.cmid)).size;
   const toggle = (id: number) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -145,6 +173,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
   const stateBadge = (r: MoodleFileRow) => {
     if (r.state === "imported" && r.changed) return <Badge color="blue">{t("עודכן ב-Moodle", "Updated in Moodle")}</Badge>;
     if (r.state === "imported") return <Badge color="green">{t("יובא", "Imported")}</Badge>;
+    if (r.state === "unsupported" && isRecording(r)) return <Badge>{t("אין תמלול ב-Panopto", "No transcript in Panopto")}</Badge>;
     if (r.state === "unsupported") return <Badge>{t("סוג קובץ לא נתמך", "Unsupported file type")}</Badge>;
     if (r.state === "too_large") return <Badge>{t("גדול מדי (מעל 60MB)", "Too large (over 60MB)")}</Badge>;
     if (r.state === "skipped") return <Badge>{t("דילגתם", "Skipped")}</Badge>;
@@ -189,6 +218,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
         </Alert>
       )}
       {problem && <Alert kind="warn">{problem}</Alert>}
+      {recordingsProblem && <Alert kind="warn">{recordingsProblem}</Alert>}
       {outcome && (
         <Alert kind={outcome.failed ? "warn" : "success"}>
           {t(
@@ -201,7 +231,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
 
       {fresh.length > 0 && !open && (
         <button type="button" className="w-full cursor-pointer rounded-xl bg-sky-50 px-4 py-2.5 text-start text-sm font-medium text-sky-800 hover:bg-sky-100" onClick={() => (setOpen(true), setSelected(new Set(fresh.map((r) => r.id))))}>
-          {t(fresh.length === 1 ? "קובץ חדש אחד ב-Moodle" : `${fresh.length} קבצים חדשים ב-Moodle`, `${fresh.length} new ${fresh.length === 1 ? "file" : "files"} in Moodle`)}
+          {newLine(fresh)}
         </button>
       )}
       {rows.length > 0 && fresh.length === 0 && !open && (
@@ -237,6 +267,8 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
             <div key={section}>
               {section && (() => {
                 const st = tickState(list);
+                const recs = list.every(isRecording);
+                const title = recs ? t(`הקלטות שיעור · ${section}`, `Lecture recordings · ${section}`) : section;
                 return st.can > 1 ? (
                   <label className="mb-1 flex w-fit cursor-pointer items-center gap-2 text-xs font-semibold text-muted">
                     <TriCheck
@@ -244,12 +276,16 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                       indeterminate={st.some}
                       disabled={importing}
                       onChange={() => setMany(list, !st.all)}
-                      label={t(`סימון כל הקבצים ב${section}`, `Select all files in ${section}`)}
+                      label={recs ? t(`סימון כל ההקלטות ב${section}`, `Select all recordings in ${section}`) : t(`סימון כל הקבצים ב${section}`, `Select all files in ${section}`)}
                     />
-                    <span dir="auto">{section}</span>
+                    {recs && <Video size={13} />}
+                    <span dir="auto">{title}</span>
                   </label>
                 ) : (
-                  <div className="mb-1 text-xs font-semibold text-muted" dir="auto">{section}</div>
+                  <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-muted" dir="auto">
+                    {recs && <Video size={13} />}
+                    {title}
+                  </div>
                 );
               })()}
               <ul className="divide-y divide-slate-100 rounded-xl border border-black/[0.06]">
@@ -260,18 +296,18 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                     <li key={r.id} className={`flex flex-wrap items-center gap-3 px-3 py-2 ${can ? "" : "opacity-60"}`} data-testid="moodle-file">
                       {/* The whole name is clickable, not just the small box. */}
                       <label className={`flex min-w-0 flex-1 items-center gap-3 ${can && !importing ? "cursor-pointer" : ""}`}>
-                        <input type="checkbox" aria-label={r.filename} checked={selected.has(r.id) && can} disabled={!can || importing} onChange={() => toggle(r.id)} />
+                        <input type="checkbox" aria-label={isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename} checked={selected.has(r.id) && can} disabled={!can || importing} onChange={() => toggle(r.id)} />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm" dir="auto">{r.filename}</div>
+                          <div className="truncate text-sm" dir="auto">{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</div>
                           <div className="truncate text-xs text-muted" dir="auto">
-                            {r.activity} · {mb(r.size)}
+                            {isRecording(r) ? recordingLine(r) : `${r.activity} · ${mb(r.size)}`}
                             {r.state === "failed" && r.error ? ` · ${moodleProblem(r.error)}` : ""}
                           </div>
                           {pct !== undefined && <ProgressBar value={pct} className="mt-1" />}
                         </div>
                       </label>
                       {stateBadge(r)}
-                      {can && (
+                      {can && !isRecording(r) && (
                         <div className="w-36">
                           <Select
                             size="sm"
@@ -291,7 +327,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
               </ul>
             </div>
           ))}
-          {other && otherLine(other) && <p className="text-xs text-muted">{otherLine(other)}</p>}
+          {other && otherLine(other, panoptoActivities) && <p className="text-xs text-muted">{otherLine(other, panoptoActivities)}</p>}
           {chosen.length > 0 && !engine.demo && (
             <p className="text-xs text-muted">{t("ניתוח הקבצים משתמש במודל שחיברתם (מפתח או מנוי), כמו בהעלאה ידנית.", "Analyzing the files uses the model you connected (key or plan), as with a manual upload.")}</p>
           )}
@@ -304,7 +340,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                 ) : chosen.length === 0 ? (
                   t("בחרו קבצים לייבוא", "Choose files to import")
                 ) : (
-                  t(chosen.length === 1 ? `ייבוא קובץ אחד (${mb(total)})` : `ייבוא ${chosen.length} קבצים (${mb(total)})`, `Import ${chosen.length} ${chosen.length === 1 ? "file" : "files"} (${mb(total)})`)
+                  importLabel(chosen)
                 )}
               </Button>
             )}

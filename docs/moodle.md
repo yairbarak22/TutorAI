@@ -13,9 +13,18 @@ TutorAI can connect to your institution's Moodle, show your courses, and import 
 
 Later, when you open a course's Materials tab, TutorAI checks Moodle and tells you if there are new files. It never downloads or analyzes anything until you press Import.
 
+## Lecture transcripts from Panopto
+
+If the course has a Panopto activity in Moodle, its lecture recordings appear in the same list, under **Lecture recordings**, with their date and length. Tick the ones you want and press Import. TutorAI imports the recording's **transcript** (the automatic captions Panopto made), not the video. The transcript becomes study material like any file: the tutor, summaries and quizzes use what was said in class, and cite the time in the lecture.
+
+- TutorAI opens Panopto the way Moodle does when you click the activity, with the Moodle connection you already have. There is nothing else to sign in to.
+- Some recordings have no transcript; they are marked **No transcript in Panopto**. If Panopto adds one later, the recording is offered again.
+- Automatic transcripts get names and terms wrong sometimes; each transcript says so at the top.
+- The design is in [rfc-panopto.md](rfc-panopto.md).
+
 ## What TutorAI can and cannot see
 
-- It can **read** the list of your courses and the files in them, with your own account: exactly what you can see in Moodle yourself.
+- It can **read** the list of your courses and the files in them, with your own account: exactly what you can see in Moodle yourself. In Panopto it reads only the list of a course's recordings and their captions.
 - It **never changes anything** in Moodle: no submissions, no posts, no marks.
 - It **never sees your password**. You type it on your institution's page, not in TutorAI.
 - Your files stay on your computer, in your TutorAI folder, like files you upload by hand. Nothing is shared with other students, and there is no TutorAI server.
@@ -32,7 +41,7 @@ The key is the same one the Moodle app on your phone uses. Your institution limi
 
 ## What can't be imported
 
-- Lecture recordings and external tools (Zoom, Panopto and similar).
+- Lecture videos, and external tools other than Panopto's transcripts (Zoom and similar).
 - Quizzes, forums and assignments themselves.
 - Text written directly in Moodle pages (planned).
 - Files that aren't PDF, PowerPoint (PPTX), Word (DOCX) or text, and files over 60 MB.

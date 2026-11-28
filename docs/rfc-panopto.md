@@ -1,6 +1,6 @@
 # RFC: Lecture transcripts from Panopto, through the Moodle connection
 
-Status: **proposed** · Owner: core maintainers · Scope: new code in `apps/local/src/moodle` and `packages/moodle`, the Moodle import screens in `apps/web`, `SECURITY.md` and `AGENTS.md` (one more outside host) · Builds on: [rfc-moodle.md](rfc-moodle.md)
+Status: **accepted; implemented for Reichman University** · Owner: core maintainers · Scope: new code in `apps/local/src/moodle` and `packages/moodle`, the Moodle import screens in `apps/web`, `SECURITY.md` and `AGENTS.md` (one more outside host) · Builds on: [rfc-moodle.md](rfc-moodle.md)
 
 ## 1. Summary
 
@@ -13,11 +13,11 @@ Most courses keep their lecture recordings in Panopto, and Panopto makes an auto
 
 ### What the student sees
 
-1. In the Moodle file list of a course (`MoodleFiles`), a new group appears under the files: **"Lecture recordings (Panopto)"**. It lists the recordings, newest first, each with its date and length.
+1. In the Moodle file list of a course (`MoodleFiles`), each Panopto activity gets a group: **"Lecture recordings · Panopto 2027"**. It lists the recordings, newest first, each with its date and length.
 2. The student ticks recordings the same way as files: select all, clear, or one by one. Then they press **Import**.
 3. Each transcript becomes a source named after the recording, for example "Algorithms, Monday afternoon (transcript)". It is analyzed like any uploaded file.
-4. A recording without a transcript is greyed out with "No transcript in Panopto".
-5. On later visits, new recordings count toward "N new files in Moodle".
+4. A recording without a transcript is greyed out with "No transcript in Panopto". Panopto says which ones up front.
+5. On later visits, new recordings count toward the "new in Moodle" notice ("2 new files and 3 new recordings in Moodle").
 
 ## 2. Facts this design rests on
 
@@ -32,6 +32,8 @@ Checked on 2026-11-28 against Reichman University (`moodle.runi.ac.il`, Moodle 4
 | P5 | With those cookies, `POST /Panopto/Services/Data.svc/GetSessions` with the folder id returns the folder's recordings: `SessionName`, `Duration`, `DeliveryID` and more. The Algorithms course had 79 recordings and Intro to Probability had 3. |
 | P6 | `GET /Panopto/Pages/Transcription/GenerateSRT.ashx?id=<DeliveryID>&language=0` returns the captions as SRT. They start with "[Auto-generated transcript…]". Hebrew lectures came back as Hebrew text: about 9,000–14,000 words for a 70–130 minute lecture. English lectures came back in English. |
 | P7 | Some recordings have no captions. `GenerateSRT` then answers 200 with an empty body. |
+| P9 | Each recording in the `GetSessions` answer carries `HasCaptions`. It matched what `GenerateSRT` returned: false for the recording that had no captions. The folder id is in the redirect to the folder page (`List.aspx?embedded=1#folderID="<guid>"`). |
+| P10 | `mod_lti_get_ltis_by_courses` gives each tool's `id`, `coursemodule` and `name`, but not its address. Which tool is Panopto is known only from the launch address that `mod_lti_get_tool_launch_data` returns. Getting the launch data doesn't open the tool. |
 | P8 | `Data.svc` and `GenerateSRT.ashx` are the endpoints Panopto's own web pages use. They are **not** Panopto's documented public REST API. That API needs an API client that the institution's Panopto administrator registers, which a student can't do. |
 
 Not checked yet (§13): institutions on LTI 1.3, self-hosted Panopto, how long the session cookies live, captions in more than one language, and what Panopto or Moodle log when a tool is launched this way.
@@ -46,7 +48,7 @@ Not checked yet (§13): institutions on LTI 1.3, self-hosted Panopto, how long t
 | D4 | Recordings live in the existing `moodle_files` table, with key `panopto:<DeliveryID>`. There is no schema change. | New, imported, skipped and failed already mean the right thing, and "N new files" already counts them (§7). |
 | D5 | The Panopto session exists only in the server's memory, per site. It is dropped after 30 minutes without use, on disconnect and on exit. | Same custody rule as the Moodle token. A new launch is cheap. |
 | D6 | Requests go only to a Panopto host that a launch address from Moodle pointed to, and only if it matches the Panopto host list (§5). | The launch address comes from the institution's Moodle, but it is still checked before any request. |
-| D7 | Off by default behind `features.panopto` until the manual checks of §11.2 pass. Then it turns on for Reichman, the only institution the Moodle import supports today. | Same rollout as Moodle. |
+| D7 | On wherever the Moodle connection is on (Reichman only, today). `TUTORAI_PANOPTO=off` turns it off. | The maintainer asked for it working end to end. The terms question in §13 stays open. |
 
 ## 4. Architecture
 
@@ -59,15 +61,15 @@ MoodleFiles (web) ──GET /api/moodle/recordings──▶ moodle/index.ts ─�
 
 | Where | What |
 |---|---|
-| `packages/moodle/src/panopto.ts` (new, pure) | `isPanoptoActivity`, `panoptoHostAllowed`, `parseSessions` (zod for the `GetSessions` answer), `srtToMarkdown`, `recordingKey`. Unit-tested. |
-| `apps/local/src/moodle/panopto.ts` (new) | Launches, keeps the in-memory cookie jar per site and folder, lists recordings, fetches captions. Every request goes through a small client with the same pacing, timeouts, size caps and error kinds as `http.ts`. It is the only file that contacts Panopto. |
-| `apps/local/src/moodle/index.ts` | The new `recordings` route. The existing `download` route treats keys that start with `panopto:` as transcripts. |
-| `packages/local-api` | Schemas for the new route and the new error kinds. |
-| `apps/web/src/ui/MoodleFiles.tsx`, `apps/web/src/moodle/sync.ts` | The recordings group, and refresh and import of `panopto:` keys. |
+| `packages/moodle/src/panopto.ts` (new, pure) | `panoptoHostAllowed`, `folderIdFrom`, the zod schemas for the LTI calls and `GetSessions`, `recordingsOf`, `recordingFiles`, `srtToMarkdown`, and the key helpers. Unit-tested in `panopto.test.ts`. `MoodleClient` gains `ltis()` and `launchData()`. |
+| `apps/local/src/moodle/panopto.ts` (new) | Launches, keeps the in-memory cookies per open folder, lists recordings, and fetches captions. It has its own pacing, timeouts, size cap and retries, like `http.ts`, and is the only file that contacts Panopto. |
+| `apps/local/src/moodle/index.ts`, `apps/local/src/http/routes.ts` | `recordings()` and its route. `download()` treats keys that start with `panopto:` as transcripts. |
+| `packages/local-api` | `MoodleRecordings`, and an optional `lang` on `MoodleDownloadRequest` (the language the transcript's name and notes are written in). `MoodleErrorKind` gains `no_transcript` and `panopto_unavailable`. |
+| `apps/web/src/moodle/sync.ts`, `apps/web/src/ui/MoodleFiles.tsx` | Refresh lists recordings together with files. Import handles `panopto:` keys. The file list gets the recordings groups. |
 
 ## 5. Hosts and requests
 
-- **Panopto host list.** `*.panopto.com`, `*.panopto.eu` and `*.panopto.com.au`, plus hosts named by an institution in the registry (`panoptoHosts`, empty for now). A launch address on any other host gives `unsupported` (`panopto_host`).
+- **Panopto host list.** `*.panopto.com`, `*.panopto.eu` and `*.panopto.com.au`. An `extraHosts` option exists for institutions that host Panopto themselves; it is empty today. A launch to any other host is a different tool: it is skipped and never sent.
 - **Requests, all HTTPS, all to the checked host:**
   1. `POST <launch address>`: the signed LTI form, unchanged. Redirects are followed by hand, at most 6, and only within the host. Cookies are kept in memory.
   2. The folder id is read from the final page. If it is missing, `unsupported` (`panopto_folder`).
@@ -78,11 +80,15 @@ MoodleFiles (web) ──GET /api/moodle/recordings──▶ moodle/index.ts ─�
 
 ## 6. Listing recordings
 
-`GET /api/moodle/recordings?site=&course=&fresh=`:
+`GET /api/moodle/recordings?site=&course=&fresh=` returns `{ files: RemoteFile[] }`: the recordings as rows of the file list (§7).
 
-1. Take the course's contents (cached, as for files). Panopto activities are `lti` modules that `mod_lti_get_ltis_by_courses` shows pointing at a Panopto host, falling back to the name matching `/panopto/i`. Hidden ones (`uservisible: false`) are skipped.
-2. For each activity, newest year first: launch, read the folder, list its recordings.
-3. Answer `{ recordings: [{ key, cmid, activity, name, start, minutes }], problem? }`. The answer is cached for 10 minutes per site and course, like contents. `fresh=1` bypasses the cache.
+1. `mod_lti_get_ltis_by_courses` lists the course's LTI tools. A site without that call simply has no recordings.
+2. Newest tool first, `mod_lti_get_tool_launch_data` says where each one goes (P10). Only a launch to a Panopto host is sent: a Zoom tool, for example, is never opened. At most 6 Panopto activities per course are opened.
+3. For each Panopto activity: launch, follow the redirects to the folder, and list its recordings, 100 per page and up to 500.
+4. One activity that fails is skipped. If every one fails, the answer is `panopto_unavailable` (or `blocked`).
+5. The answer is cached for 10 minutes per site and course, like contents. `fresh=1` bypasses the cache.
+
+**When it runs.** The page asks for recordings together with the files, whenever it checks Moodle. That happens on opening a linked course's Materials tab, if the last check is more than six hours old, and on "Check Moodle now". If listing the recordings fails, the files are still updated and the recordings' rows are left as they were.
 
 `url` activities that link to a single recording (P2) are counted under "links", as today. They are not followed in this version.
 
@@ -91,7 +97,7 @@ MoodleFiles (web) ──GET /api/moodle/recordings──▶ moodle/index.ts ─�
 `POST /api/moodle/download` with `key: "panopto:<DeliveryID>"`:
 
 1. Find the key in the last listing for that site and course. If it isn't there, `not_listed`.
-2. Fetch the SRT. An empty or caption-less answer gives `no_transcript`.
+2. Use the folder opened for the listing, or open it again (Panopto sessions end). A redirect, 401 or 403, or a sign-in page, opens the folder once more and retries. Fetch the SRT. An empty or caption-less answer gives `no_transcript`.
 3. `srtToMarkdown`:
    - a title line with the recording name and date, and a link to `https://<host>/Panopto/Pages/Viewer.aspx?id=<DeliveryID>`;
    - a `## 12:00` heading every two minutes;
@@ -99,7 +105,17 @@ MoodleFiles (web) ──GET /api/moodle/recordings──▶ moodle/index.ts ─�
    - Panopto's "[Auto-generated transcript…]" line replaced by a short note in the interface language: "Automatic transcript: names and terms may be wrong".
 4. Store it as `<hash10>-<safeName(name)>.md` through `DataFolder.importStream`, then answer `done` with the name "*recording* (transcript)". Duplicates by hash give `duplicate`, as for files.
 
-`moodle_files` rows for recordings: `remote_key = "panopto:<DeliveryID>"`, `cmid` of the Panopto activity, `modname = "panopto"`, `section = "Lecture recordings"`, `activity` = the activity name, `filename` = recording name + `.md`, `size = 0` until imported, and `remote_modified` = the start time. A `no_transcript` result sets the row to `unsupported`, with `error = "no_transcript"`. A refresh offers it again if Panopto later lists it as changed. `planSync` needs no change.
+`moodle_files` rows for recordings (`recordingFiles`):
+
+- `remote_key`: `"panopto:<DeliveryID>"`.
+- `cmid`: the Panopto activity's.
+- `modname`: `"panopto"`.
+- `section` and `activity`: the activity's name.
+- `filename`: the recording name + `.md`.
+- `size`: the length **in seconds**.
+- `remote_modified`: the start time.
+
+A recording that Panopto lists without captions arrives with `note: "no_transcript"`, and `fresh()` makes it `unsupported` at first sight. A download that finds no words gives the same state, with `error = "no_transcript"`. `planSync` gains one rule, which applies to any row: an unchanged row that is `new` or `unsupported` takes the state `fresh()` gives now. A recording whose captions appear later is offered again.
 
 ## 8. Errors
 
@@ -132,7 +148,7 @@ New security-sensitive paths for `CODEOWNERS`: `apps/local/src/moodle/panopto.ts
   - while the list loads, the group shows a spinner, and the files above stay usable;
   - on `panopto_unavailable`, one line with "Try again".
 - **Import button.** It counts files and transcripts together: "Import 3 files and 5 transcripts".
-- **Materials tab.** An imported transcript shows a small recording icon and opens like any source.
+- **Materials tab.** An imported transcript is a source named "*recording* (transcript).md" and opens like any source.
 - All text is bilingual, `t("עברית", "English")`.
 
 ## 11. Testing
@@ -173,14 +189,13 @@ New security-sensitive paths for `CODEOWNERS`: `apps/local/src/moodle/panopto.ts
 | Panopto's terms, or an institution's policy, may not allow automated access. | **Maintainer decision before building:** read Panopto's terms of use, and if needed ask Reichman's Panopto administrator. The feature stays off until then (D7). |
 | LTI 1.3 institutions get a login-initiation flow, not a signed form. | Not supported in this version: the recordings group explains that and offers nothing. Check when a second institution is added. |
 | Automatic Hebrew transcripts contain errors, especially in names and formulas. | The note at the top of each transcript (§7), and the tutor's existing grounding rules. |
-| Panopto or Moodle analytics may count a launch as the student opening the recordings. | Launch only when the student opens the recordings group or imports, never in the background. Check what is logged (§11.2). |
+| Panopto or Moodle analytics may count a launch as the student opening the recordings. | A launch happens only on a Moodle check (opening Materials, at most every six hours, or "Check Moodle now") and on import, and never in the background. Check what is logged (§11.2). |
 | Volume: 79 recordings of about 60 KB each. | Import only what the student ticked, paced as in §5. |
 
-## 14. Build plan
+## 14. Status
 
-1. `packages/moodle/src/panopto.ts` and its unit tests.
-2. `apps/local/src/moodle/panopto.ts`, the `recordings` route, and `panopto:` keys in `download`, behind `features.panopto`.
-3. Mock Panopto and E2E.
-4. The recordings group in `MoodleFiles` and import in `sync.ts`.
-5. `SECURITY.md`, `AGENTS.md` and `docs/moodle.md`.
-6. Manual checks (§11.2), then turn it on for Reichman.
+Built as described: the pure package and its tests, the server, the route, the mock Panopto (`apps/local/test/mock-moodle.ts`), the unit tests, server tests and E2E, the screens, and `SECURITY.md`, `AGENTS.md`, `docs/moodle.md` and `CODEOWNERS`.
+
+Still open:
+- The maintainer's decision on Panopto's terms (§13).
+- The manual checks of §11.2 on more courses.

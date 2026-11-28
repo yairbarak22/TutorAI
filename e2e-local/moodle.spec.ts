@@ -179,3 +179,41 @@ test("refuses a site whose details don't match its address, and explains one tha
   dialog = page.getByRole("dialog", { name: "חיבור ל-Moodle" });
   await expect(dialog.getByRole("link", { name: "התחברות ל-Moodle" })).toHaveCount(0);
 });
+
+test("lists a course's lecture recordings from Panopto and imports their transcripts", async ({ page }) => {
+  await openHome(page);
+  const { dialog, moodleTab, href } = await signIn(page);
+  await dialog.getByLabel("הקישור מהדף של Moodle").fill(href);
+  await dialog.getByRole("button", { name: "חיבור", exact: true }).click();
+  await dialog.getByRole("button", { name: "לבחירת קורסים" }).click();
+  await moodleTab.close();
+  const courses = page.getByRole("dialog", { name: "ייבוא קורסים מ-Moodle" });
+  await courses.getByText("תורת הסיבוכיות").click();
+  await courses.getByRole("button", { name: "ייבוא קורס אחד" }).click();
+
+  // The recordings are listed under their Panopto activity, newest information first; one has no transcript.
+  const strip = page.getByTestId("moodle-strip");
+  await expect(strip.getByText("הקלטות שיעור · Panopto 2027")).toBeVisible();
+  await expect(strip.getByTestId("moodle-file")).toHaveCount(2);
+  await expect(strip.getByText("הרצאה 1 - מכונות טיורינג")).toBeVisible();
+  await expect(strip.getByText("90 דק׳")).toBeVisible();
+  await strip.getByRole("button", { name: "כל הקבצים" }).click();
+  await expect(strip.getByText("אין תמלול ב-Panopto")).toBeVisible();
+  await strip.getByRole("button", { name: "רק חדשים" }).click();
+
+  await strip.getByRole("button", { name: "ייבוא 2 תמלולים" }).click();
+  await expect(strip.getByText(/יובאו 2 קבצים/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("source-row")).toHaveCount(2);
+  await expect(page.getByTestId("source-row").filter({ hasText: "הרצאה 1 - מכונות טיורינג (תמלול).md" })).toBeVisible();
+  await expect(page.getByTestId("source-row").filter({ hasText: "מוכן" })).toHaveCount(2, { timeout: 30_000 });
+
+  // Saved in the data folder as Markdown with the times; no Panopto session or Moodle token anywhere.
+  const sources = join(state().data, "courses", "1", "sources");
+  const names = readdirSync(sources).map((n) => n.replace(/^[a-f0-9]{10}-/, "")).sort();
+  expect(names).toEqual(["הרצאה 1 - מכונות טיורינג (תמלול).md", "הרצאה 2 - בעיית העצירה (תמלול).md"]);
+  const text = readFileSync(join(sources, readdirSync(sources).find((n) => n.includes("הרצאה 1"))!), "utf8");
+  expect(text).toContain("## 0:00");
+  expect(text).toContain("למכונה יש סרט אינסופי וראש קורא.");
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+  expect(stored).not.toMatch(/ASPXAUTH|auth-102|sig-22/);
+});

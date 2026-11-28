@@ -10,3 +10,4 @@ export * from "./client.ts";
 export * from "./flatten.ts";
 export * from "./plan.ts";
 export * from "./names.ts";
+export * from "./panopto.ts";
