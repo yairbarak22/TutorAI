@@ -514,6 +514,15 @@ describe("lecture transcripts from Panopto (docs/rfc-panopto.md)", () => {
     expect(panoptoRequests().filter((r) => r.path === "/Panopto/LTI/LTI.aspx")).toHaveLength(2);
   });
 
+  it("stops listing after a fixed number of pages, even if Panopto keeps answering", async () => {
+    const site = await connect();
+    // 600 recordings: more than the 500 listed, in pages of 100.
+    mock.courses[1].recordings = Array.from({ length: 600 }, (_, i) => ({ id: `b0000000-0000-4000-8000-${String(i).padStart(12, "0")}`, name: `R${i}`, start: 1790000000 + i, seconds: 60, srt: "x" }));
+    const { files } = await moodle.recordings(site, 102, true);
+    expect(files).toHaveLength(500);
+    expect(panoptoRequests().filter((r) => r.path.endsWith("GetSessions"))).toHaveLength(5);
+  });
+
   it("reports Panopto being down without breaking anything else", async () => {
     const site = await connect();
     mock.panoptoFault = "down";

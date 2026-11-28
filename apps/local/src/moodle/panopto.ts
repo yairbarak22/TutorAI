@@ -1,4 +1,4 @@
-import { MoodleError, SessionsAnswer, folderIdFrom, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
+import { MAX_RECORDINGS, MoodleError, SessionsAnswer, folderIdFrom, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
 import { moodleTransport } from "../net.ts";
 
 /**
@@ -183,7 +183,9 @@ export class Panopto {
   /** The folder's recordings, newest first. */
   async recordings(folder: PanoptoFolder, activity: { cmid: number; name: string }, signal?: AbortSignal): Promise<Recording[]> {
     const out: Recording[] = [];
-    for (let page = 0; out.length < 500; page++) {
+    const seen = new Set<string>();
+    // A fixed number of pages, whatever the answers say (filtered or repeated pages can't loop forever).
+    for (let page = 0; page < Math.ceil(MAX_RECORDINGS / PER_PAGE); page++) {
       const text = await this.queued(folder.origin, async () => {
         const res = await this.send(`${folder.origin}/Panopto/Services/Data.svc/GetSessions`, { method: "POST", body: sessionsQuery(folder.folderId, page, PER_PAGE), contentType: "application/json; charset=utf-8", cookies: folder.cookies }, signal);
         if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) {
@@ -203,9 +205,11 @@ export class Panopto {
       } catch {
         throw new MoodleError("panopto_unavailable", "shape");
       }
-      const batch = recordingsOf(parsed, activity);
-      out.push(...batch);
-      if (parsed.d.Results.length < PER_PAGE || out.length >= parsed.d.TotalNumber) break;
+      const before = seen.size;
+      for (const s of parsed.d.Results) seen.add(s.DeliveryID.toLowerCase());
+      for (const r of recordingsOf(parsed, activity)) if (!out.some((o) => o.key === r.key)) out.push(r);
+      // A short page, a page with nothing new, or everything listed: done.
+      if (parsed.d.Results.length < PER_PAGE || seen.size === before || seen.size >= parsed.d.TotalNumber) break;
     }
     // Only a viewer address on the folder's own host is kept (it goes into the transcript as a link).
     return out.map((r) => ({ ...r, viewerUrl: r.viewerUrl && new URL(r.viewerUrl, folder.origin).origin === folder.origin && allowedPanoptoUrl(new URL(r.viewerUrl, folder.origin).toString(), this.o.extraHosts, this.o.testMode) ? new URL(r.viewerUrl, folder.origin).toString() : null }));
