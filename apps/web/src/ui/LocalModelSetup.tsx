@@ -9,11 +9,105 @@ import { t } from "../i18n.tsx";
 
 const PORTS: Record<LocalFlavor, string> = { ollama: "http://localhost:11434", openai: "http://localhost:1234" };
 
+/** Size in billions of parameters from a model name ("qwen3:8b" → 8), or null. */
+const sizeOf = (m: string) => {
+  const x = /(\d+(?:\.\d+)?)\s*b\b/i.exec(m);
+  return x ? Number(x[1]) : null;
+};
+const VISION = /gemma3|llava|vision|[-_.:]vl\b|qwen2\.5vl|minicpm-v|llama3\.2-vision/i;
+
 /**
- * Connects a model running on the student's computer (Ollama or LM Studio):
- * address → "test connection" lists installed models → pick fast/smart → save.
+ * Picks models automatically: keeps the student's earlier picks when still installed, otherwise
+ * the smallest model for the fast tier and the largest for the smart tier.
+ */
+export function pickModels(list: string[], prev?: Pick<LocalConfig, "fast" | "smart">): { fast: string; smart: string; vision: boolean } {
+  const bySize = [...list].sort((x, y) => (sizeOf(x) ?? 7) - (sizeOf(y) ?? 7));
+  const fast = prev?.fast && list.includes(prev.fast) ? prev.fast : (bySize[0] ?? "");
+  const smart = prev?.smart && list.includes(prev.smart) ? prev.smart : (bySize.at(-1) ?? "");
+  return { fast, smart, vision: VISION.test(fast) };
+}
+
+/** Lists the models of a local server, through TutorAI Local when it runs (no CORS setup needed). */
+async function listModels(baseUrl: string, flavor: LocalFlavor) {
+  if (localServer()) await localApi.saveSettings({ localModelBase: baseUrl.replace(/\/+$/, "") });
+  return listLocalModels(baseUrl, flavor, localServer() ? localApi.proxyFetch : undefined);
+}
+
+/**
+ * Connects a model running on the student's computer (Ollama or LM Studio) with one button:
+ * finds the running server, picks the models and saves. Everything is adjustable under "Advanced".
  */
 export function LocalModelSetup({ onSaved, saveLabel }: { onSaved: (cfg: LocalConfig) => void; saveLabel?: string }) {
+  const saved = secrets.getLocal();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const connect = async () => {
+    setBusy(true);
+    setProblem(null);
+    // The address the student used before first, then Ollama, then LM Studio.
+    const tries: { flavor: LocalFlavor; baseUrl: string }[] = [
+      ...(saved ? [{ flavor: saved.flavor, baseUrl: saved.baseUrl }] : []),
+      { flavor: "ollama" as const, baseUrl: PORTS.ollama },
+      { flavor: "openai" as const, baseUrl: PORTS.openai },
+    ].filter((x, i, all) => all.findIndex((y) => y.baseUrl === x.baseUrl) === i);
+    let emptyServer = false;
+    for (const at of tries) {
+      const list = await listModels(at.baseUrl, at.flavor).catch(() => null);
+      if (!list) continue;
+      if (!list.length) {
+        emptyServer = true;
+        continue;
+      }
+      const cfg: LocalConfig = { ...DEFAULT_LOCAL, ...saved, ...at, ...pickModels(list, saved ?? undefined) };
+      secrets.setLocal(cfg);
+      setBusy(false);
+      return onSaved(cfg);
+    }
+    setBusy(false);
+    setProblem(
+      emptyServer
+        ? t("Ollama או LM Studio פועלים, אבל עוד אין בהם מודל. הורידו מודל (ההוראות למטה) ולחצו שוב.", "Ollama or LM Studio is running but has no model yet. Download one (instructions below) and press again.")
+        : localServer()
+          ? t("לא מצאנו את Ollama או LM Studio פועלים במחשב. התקינו ופתחו אחד מהם (ההוראות למטה) ולחצו שוב.", "Couldn't find Ollama or LM Studio running on this computer. Install and open one of them (instructions below), then press again.")
+          : t("לא מצאנו את Ollama או LM Studio, או שהאתר עוד לא מורשה לגשת אליהם. ההוראות למטה, ואז לחצו שוב.", "Couldn't find Ollama or LM Studio, or this site isn't allowed to reach them yet. See the instructions below, then press again."),
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2.5">
+        <Button size="lg" className="w-full" disabled={busy} onClick={() => void connect()}>
+          {busy ? <Spinner /> : <PlugZap size={16} />} {busy ? t("מחפש מודל במחשב…", "Looking for a model on this computer…") : t("חיבור למודל במחשב", "Connect the model on this computer")}
+        </Button>
+        <p className="text-[12px] leading-relaxed text-muted">
+          {t(
+            "מוצא לבד את Ollama או LM Studio, בוחר את המודלים המתאימים ושומר. אפשר לשנות הכל ב\"הגדרות מתקדמות\".",
+            "Finds Ollama or LM Studio by itself, picks the models and saves. You can change everything under \"Advanced settings\".",
+          )}
+        </p>
+        {problem && <Alert kind="error">{problem}</Alert>}
+      </div>
+
+      <details className="rounded-xl border border-black/[0.08] px-4 py-3">
+        <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("הגדרות מתקדמות", "Advanced settings")}</summary>
+        <div className="mt-3">
+          <AdvancedSetup onSaved={onSaved} saveLabel={saveLabel} />
+        </div>
+      </details>
+
+      {(problem || !saved) && (
+        <>
+          <ClaudeSetupPrompt />
+          <SetupGuide flavor={saved?.flavor ?? "ollama"} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Manual setup: server, address, "test connection", then models and context window. */
+function AdvancedSetup({ onSaved, saveLabel }: { onSaved: (cfg: LocalConfig) => void; saveLabel?: string }) {
   const initial = secrets.getLocal() ?? DEFAULT_LOCAL;
   const [cfg, setCfg] = useState<LocalConfig>(initial);
   const [models, setModels] = useState<string[] | null>(null);
@@ -25,13 +119,10 @@ export function LocalModelSetup({ onSaved, saveLabel }: { onSaved: (cfg: LocalCo
     setBusy(true);
     setError(null);
     try {
-      // TutorAI Local reaches the model server through itself (no CORS setup needed).
-      if (localServer()) await localApi.saveSettings({ localModelBase: cfg.baseUrl.replace(/\/+$/, "") });
-      const list = await listLocalModels(cfg.baseUrl, cfg.flavor, localServer() ? localApi.proxyFetch : undefined);
+      const list = await listModels(cfg.baseUrl, cfg.flavor);
       setModels(list);
-      if (!list.length) setError(t("השרת פועל אבל אין בו מודלים. התקינו מודל (שלב 2 בהוראות).", "The server is running but has no models. Install one (step 2 below)."));
-      const pick = (m: string) => (list.includes(m) ? m : (list[0] ?? ""));
-      set({ fast: pick(cfg.fast), smart: pick(cfg.smart || cfg.fast) });
+      if (!list.length) setError(t("השרת פועל אבל אין בו מודלים. התקינו מודל (ההוראות למטה).", "The server is running but has no models. Install one (instructions below)."));
+      set(pickModels(list, cfg));
     } catch (e) {
       setModels(null);
       setError(errorMessage(e));
@@ -108,9 +199,6 @@ export function LocalModelSetup({ onSaved, saveLabel }: { onSaved: (cfg: LocalCo
           </Button>
         </>
       )}
-
-      {cfg.flavor === "ollama" && <ClaudeSetupPrompt />}
-      <SetupGuide flavor={cfg.flavor} />
     </div>
   );
 }
@@ -228,7 +316,7 @@ function SetupGuide({ flavor }: { flavor: LocalFlavor }) {
               </li>
             </ul>
           </li>}
-          <li>{t("לחצו על \"בדיקת חיבור\" למעלה.", "Click \"Test connection\" above.")}</li>
+          <li>{t("לחצו על \"חיבור למודל במחשב\" למעלה.", "Press \"Connect the model on this computer\" above.")}</li>
         </ol>
       ) : (
         <ol className="mt-3 list-decimal space-y-2 ps-5">
@@ -244,7 +332,7 @@ function SetupGuide({ flavor }: { flavor: LocalFlavor }) {
               ? t("בלשונית Developer: הפעילו את השרת (Start server).", "In the Developer tab: start the server.")
               : t("בלשונית Developer: הפעילו את השרת (Start server) ואת האפשרות Enable CORS.", "In the Developer tab: start the server and turn on Enable CORS.")}
           </li>
-          <li>{t("לחצו על \"בדיקת חיבור\" למעלה.", "Click \"Test connection\" above.")}</li>
+          <li>{t("לחצו על \"חיבור למודל במחשב\" למעלה.", "Press \"Connect the model on this computer\" above.")}</li>
         </ol>
       )}
     </details>
