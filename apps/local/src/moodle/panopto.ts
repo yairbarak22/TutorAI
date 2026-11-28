@@ -1,4 +1,4 @@
-import { MAX_RECORDINGS, MoodleError, SessionsAnswer, folderIdFrom, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
+import { MAX_RECORDINGS, MoodleError, SessionsAnswer, folderIdFrom, recordingKey, panoptoHostAllowed, recordingsOf, sessionsQuery, type LaunchData, type Recording } from "@tutorai/moodle";
 import { moodleTransport } from "../net.ts";
 
 /**
@@ -205,11 +205,17 @@ export class Panopto {
       } catch {
         throw new MoodleError("panopto_unavailable", "shape");
       }
+      // Never more than a page's worth from one answer, and never more than the total cap.
+      const results = parsed.d.Results.slice(0, PER_PAGE);
       const before = seen.size;
-      for (const s of parsed.d.Results) seen.add(s.DeliveryID.toLowerCase());
-      for (const r of recordingsOf(parsed, activity)) if (!out.some((o) => o.key === r.key)) out.push(r);
-      // A short page, a page with nothing new, or everything listed: done.
-      if (parsed.d.Results.length < PER_PAGE || seen.size === before || seen.size >= parsed.d.TotalNumber) break;
+      for (const r of recordingsOf({ d: { ...parsed.d, Results: results } }, activity)) {
+        if (seen.has(r.key) || out.length >= MAX_RECORDINGS) continue;
+        seen.add(r.key);
+        out.push(r);
+      }
+      for (const s of results) seen.add(recordingKey(s.DeliveryID));
+      // A short page, a page with nothing new, the cap, or everything listed: done.
+      if (results.length < PER_PAGE || seen.size === before || out.length >= MAX_RECORDINGS || seen.size >= parsed.d.TotalNumber) break;
     }
     // Only a viewer address on the folder's own host is kept (it goes into the transcript as a link).
     return out.map((r) => ({ ...r, viewerUrl: r.viewerUrl && new URL(r.viewerUrl, folder.origin).origin === folder.origin && allowedPanoptoUrl(new URL(r.viewerUrl, folder.origin).toString(), this.o.extraHosts, this.o.testMode) ? new URL(r.viewerUrl, folder.origin).toString() : null }));

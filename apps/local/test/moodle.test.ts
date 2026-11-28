@@ -521,6 +521,7 @@ describe("lecture transcripts from Panopto (docs/rfc-panopto.md)", () => {
     const { files } = await moodle.recordings(site, 102, true);
     expect(files).toHaveLength(500);
     expect(panoptoRequests().filter((r) => r.path.endsWith("GetSessions"))).toHaveLength(5);
+    expect(new Set(files.map((f) => f.key)).size).toBe(500);
   });
 
   it("reports Panopto being down without breaking anything else", async () => {
