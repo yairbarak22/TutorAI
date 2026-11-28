@@ -30,9 +30,9 @@ async function openApp(page: Page) {
 }
 
 /** The first-run "close and reopen" explanation appears once TutorAI is set up; dismiss it. */
-async function dismissTip(page: Page) {
+async function dismissTip(page: Page, timeout = 5000) {
   const got = page.getByRole("dialog", { name: "TutorAI רץ במחשב שלכם" }).getByRole("button", { name: "הבנתי" });
-  await got.waitFor({ state: "visible", timeout: 5000 }).then(() => got.click(), () => {});
+  await got.waitFor({ state: "visible", timeout }).then(() => got.click(), () => {});
 }
 
 test.beforeEach(async () => {
@@ -113,10 +113,10 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
   await page.getByRole("combobox", { name: "איזה חשבון AI יש לכם?" }).click();
   await page.getByRole("option", { name: /מנוי Claude/ }).click();
   await expect(page.getByText("תנאים של Anthropic")).toBeVisible();
-  await page.getByRole("button", { name: "התחברות לחשבון Claude" }).click();
-  // The fake CLI "signs in" like `claude auth login`; the card notices by polling.
-  await page.getByRole("button", { name: "שימוש במנוי Claude" }).click({ timeout: 20_000 });
-  await dismissTip(page);
+  // One button: the fake CLI is already installed, so it goes straight to sign-in.
+  await page.getByRole("button", { name: "התחברות עם מנוי Claude" }).click();
+  // The fake CLI "signs in" like `claude auth login`; the card notices by polling and finishes onboarding.
+  await dismissTip(page, 20_000);
 
   const answer = await page.evaluate(async () => {
     const r = await fetch("/api/llm", { method: "POST", headers: { "content-type": "application/json", "x-tutorai": localStorage.getItem("tutorai.localToken") ?? "" }, body: JSON.stringify({ provider: "claude-code", tier: "fast", prompt: "hi" }) });
