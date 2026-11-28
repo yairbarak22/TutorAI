@@ -1,5 +1,6 @@
 import { LocalStatus } from "./LocalComputer.tsx";
 import { MoodleHomeButton } from "./Moodle.tsx";
+import { ToolLineIcon } from "./toolIcons.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -209,7 +210,6 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
   const [adding, setAdding] = useState(false);
   const tools = engine.tools.filter((x) => x.manifest.output !== "chat");
   const pinnedTools = pinned.ids.map((id) => tools.find((x) => x.manifest.id === id)).filter((x) => !!x);
-  const toolIcon = (emoji?: string) => <span className="text-[13px] leading-none">{emoji ?? "✦"}</span>;
   return (
     <div className="flex h-full flex-col">
       <a href={href.home()} onClick={onNavigate} className="mx-3 mt-3 mb-3 flex h-9 items-center gap-2 px-1.5">
@@ -274,7 +274,7 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
                   <div key={x.manifest.id} className="group/pin relative">
                     <NavItem
                       href={href.course(courseId, "studio", x.manifest.id)}
-                      icon={toolIcon(x.manifest.icon)}
+                      icon={<ToolLineIcon id={x.manifest.id} />}
                       active={tab === "studio" && sub === x.manifest.id}
                       onClick={onNavigate}
                       indent
@@ -304,7 +304,7 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
                         .map((x) => (
                           <NavItem
                             key={x.manifest.id}
-                            icon={toolIcon(x.manifest.icon)}
+                            icon={<ToolLineIcon id={x.manifest.id} />}
                             onClick={() => {
                               pinned.pin(x.manifest.id);
                               setAdding(false);

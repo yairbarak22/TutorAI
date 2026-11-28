@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Box, CalendarDays, ScanLine, ClipboardCheck, FileText, Layers, ListChecks, MessagesSquare, Scale, Sigma, Workflow } from "lucide-react";
+import { Box, CalendarDays, ScanLine, ClipboardCheck, FileText, Layers, ListChecks, MessagesSquare, Puzzle, Scale, Sigma, Workflow } from "lucide-react";
 import { IconTile } from "./components.tsx";
 
 /** Line icon + gradient for built-in tools. Community tools fall back to their manifest emoji. */
@@ -16,6 +16,12 @@ const TOOL_ICONS: Record<string, { icon: LucideIcon; grad: number }> = {
   tutor: { icon: MessagesSquare, grad: 1 },
   "check-solution": { icon: ScanLine, grad: 7 },
 };
+
+/** Plain line icon for menus: the tool's own icon, or a neutral one for community tools (never the colored emoji). */
+export function ToolLineIcon({ id, size = 16 }: { id: string; size?: number }) {
+  const Icon = TOOL_ICONS[id]?.icon ?? Puzzle;
+  return <Icon size={size} />;
+}
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
