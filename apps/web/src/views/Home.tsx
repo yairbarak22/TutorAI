@@ -5,6 +5,7 @@ import { go, href } from "../router.ts";
 import { Badge, Button, Card, Empty, Field, Modal, inputClass } from "../ui/components.tsx";
 import { t } from "../i18n.tsx";
 import { MoodleHomeButton } from "../ui/Moodle.tsx";
+import { MoodleComingUp } from "../ui/MoodleDeadlines.tsx";
 
 export function daysUntil(date: string | null): number | null {
   if (!date) return null;
@@ -115,6 +116,8 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
           </a>
         ))}
       </div>
+
+      <MoodleComingUp />
 
       <section className="rounded-3xl border border-black/[0.08] bg-black/[0.02] p-4 sm:p-6" aria-labelledby="my-courses">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] pb-4">

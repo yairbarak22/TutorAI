@@ -134,6 +134,23 @@ export interface MoodleFileRow {
   source_id: number | null;
   error: string | null;
 }
+/** One deadline of a linked course (docs/rfc-moodle-deadlines.md §5). Times are seconds since 1970. */
+export interface MoodleDeadlineRow {
+  id: number;
+  course_id: number;
+  remote_key: string;
+  module: string;
+  name: string;
+  opens_at: number | null;
+  due_at: number | null;
+  cutoff_at: number | null;
+  extension_due_at: number | null;
+  status: "not_submitted" | "draft" | "submitted" | "unknown" | "none";
+  url: string;
+  checked_at: string;
+}
+export type MoodleDeadlineInput = Omit<MoodleDeadlineRow, "id" | "course_id" | "checked_at">;
+
 /** What a refresh changes (the shape `planSync` in @tutorai/moodle returns). */
 export interface MoodleFileChanges {
   inserts: Pick<MoodleFileRow, "remote_key" | "cmid" | "modname" | "section" | "activity" | "filename" | "size" | "remote_modified" | "state">[];
@@ -312,6 +329,7 @@ export class Store {
   unlinkMoodle(courseId: number) {
     this.transaction(() => {
       this.db.run("DELETE FROM moodle_files WHERE course_id=?", [courseId]);
+      this.db.run("DELETE FROM moodle_deadlines WHERE course_id=?", [courseId]);
       this.db.run("DELETE FROM moodle_links WHERE course_id=?", [courseId]);
     });
   }
@@ -356,6 +374,31 @@ export class Store {
       values.push(typeof v === "boolean" ? (v ? 1 : 0) : (v as SqlValue));
     }
     if (sets.length) this.db.run(`UPDATE moodle_files SET ${sets.join(", ")} WHERE id=?`, [...values, id]);
+  }
+
+  /** Deadlines of these courses (all linked courses when omitted), soonest first, no due date last. */
+  moodleDeadlines(courseId?: number): MoodleDeadlineRow[] {
+    return this.all<MoodleDeadlineRow>(
+      `SELECT * FROM moodle_deadlines ${courseId == null ? "" : "WHERE course_id=?"} ORDER BY due_at IS NULL, COALESCE(extension_due_at, due_at), id`,
+      courseId == null ? [] : [courseId],
+    );
+  }
+  /**
+   * Replaces a course's deadlines with a check's result. An assignment whose status wasn't
+   * checked this time keeps the status it had.
+   */
+  replaceMoodleDeadlines(courseId: number, rows: MoodleDeadlineInput[], checkedAt: string) {
+    const before = new Map(this.moodleDeadlines(courseId).map((r) => [r.remote_key, r.status]));
+    this.transaction(() => {
+      this.db.run("DELETE FROM moodle_deadlines WHERE course_id=?", [courseId]);
+      for (const r of rows) {
+        const status = r.status === "unknown" ? (before.get(r.remote_key) ?? "unknown") : r.status;
+        this.db.run(
+          "INSERT OR REPLACE INTO moodle_deadlines(course_id, remote_key, module, name, opens_at, due_at, cutoff_at, extension_due_at, status, url, checked_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+          [courseId, r.remote_key, r.module, r.name, r.opens_at, r.due_at, r.cutoff_at, r.extension_due_at, status, r.url, checkedAt],
+        );
+      }
+    });
   }
 
   /* -------- sections -------- */

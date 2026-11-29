@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -176,6 +176,24 @@ CREATE TABLE IF NOT EXISTS moodle_files (
   source_id INTEGER REFERENCES sources(id) ON DELETE SET NULL,
   error TEXT,                                       -- error kind, when state is failed
   first_seen TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (course_id, remote_key)
+);
+
+-- v5: deadlines and submission status of a linked course (docs/rfc-moodle-deadlines.md §5).
+-- Replaced at each check. Times are seconds since 1970. No grades or feedback.
+CREATE TABLE IF NOT EXISTS moodle_deadlines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  remote_key TEXT NOT NULL,                         -- "assign:<id>", "<module>:cm<cmid>", "event:<id>"
+  module TEXT NOT NULL,
+  name TEXT NOT NULL,
+  opens_at INTEGER,
+  due_at INTEGER,
+  cutoff_at INTEGER,
+  extension_due_at INTEGER,
+  status TEXT NOT NULL,                             -- not_submitted | draft | submitted | unknown | none
+  url TEXT NOT NULL,
+  checked_at TEXT NOT NULL,
   UNIQUE (course_id, remote_key)
 );
 `;

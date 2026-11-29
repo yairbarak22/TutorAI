@@ -84,6 +84,8 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
     setProblem(null);
     try {
       const contents = await refreshCourse(engine.moodleSync, courseId, true);
+      // "Check Moodle now" also checks deadlines (docs/rfc-moodle-deadlines.md §6).
+      if (!auto) void engine.refreshDeadlines(true);
       setOther(contents.other);
       setRecordingsProblem(contents.recordingsProblem ? moodleProblem(contents.recordingsProblem) : null);
       const now = engine.store.moodleFiles(courseId);

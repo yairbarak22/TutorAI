@@ -1,6 +1,7 @@
 import {
   MoodleContents,
   MoodleCourses,
+  MoodleDeadlines,
   MoodleDownloadEvent,
   MoodleInstitutions,
   MoodlePasteResult,
@@ -41,6 +42,8 @@ export const moodleApi = {
   contents: (site: string, course: number, lang: Lang, fresh = false) => getJson(MoodleContents, `/api/moodle/contents?${q({ site, course, lang, fresh: fresh ? 1 : undefined })}`),
   /** The course's lecture recordings in Panopto (docs/rfc-panopto.md §6). */
   recordings: (site: string, course: number, fresh = false) => getJson(MoodleRecordings, `/api/moodle/recordings?${q({ site, course, fresh: fresh ? 1 : undefined })}`),
+  /** Deadlines and submission status of these courses (docs/rfc-moodle-deadlines.md §6). */
+  deadlines: (site: string, courses: number[], fresh = false) => getJson(MoodleDeadlines, `/api/moodle/deadlines?${q({ site, courses: courses.join(","), fresh: fresh ? 1 : undefined })}`),
   /** Downloads one file into the data folder. Yields progress and ends with done, duplicate or error. */
   async *download(req: MoodleDownloadRequest): AsyncGenerator<MoodleDownloadEvent> {
     const r = await call("/api/moodle/download", jsonInit("POST", req));

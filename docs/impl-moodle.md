@@ -385,7 +385,7 @@ After M3 the feature is usable by students in manual (copy-and-paste) mode on ev
 
 | ID | Task |
 |---|---|
-| D1 | Deadlines: `mod_assign_get_assignments` and `core_calendar_get_action_events_by_timesort`; a `moodle_events` table; "Coming up in Moodle" on the course page; suggest the exam date when an event name looks like an exam. |
+| D1 | **Done** ([rfc-moodle-deadlines.md](rfc-moodle-deadlines.md)). Deadlines: `mod_assign_get_assignments` and `core_calendar_get_action_events_by_timesort`; a `moodle_events` table; "Coming up in Moodle" on the course page; suggest the exam date when an event name looks like an exam. |
 | D2 | Text pages: import `page`, `book` and `label` content as text sources (HTML to plain text on the server, stored as `.md`). |
 | D3 | Assignment instruction files as importable files. |
 | D4 | Optional "import new files automatically" per course (off by default). |
