@@ -25,8 +25,15 @@ import {
   SUPPORTED_EXTENSIONS,
   type MoodleErrorKind,
   type MoodleFetch,
+  AHEAD_SECONDS,
+  LATE_WINDOW_SECONDS,
+  MAX_TIMELINE_PAGES,
+  deadlinesOf,
+  statusCandidates,
+  type SubmissionStatus,
+  type TimelineAnswer,
 } from "@tutorai/moodle";
-import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleRecordings, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
+import type { MoodleContents, MoodleDeadlines, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleRecordings, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
 import { loadSettings } from "../config.ts";
 import { DataFolder, PathError, TooLargeError } from "../fs/folder.ts";
 import { log } from "../log.ts";
@@ -84,6 +91,8 @@ export interface MoodleService {
   contents(site: string, remoteCourseId: number, lang: "he" | "en", fresh: boolean): Promise<MoodleContents>;
   /** The course's lecture recordings in Panopto (docs/rfc-panopto.md §6). */
   recordings(site: string, remoteCourseId: number, fresh: boolean): Promise<MoodleRecordings>;
+  /** Deadlines and submission status of these courses (docs/rfc-moodle-deadlines.md §6). */
+  deadlines(site: string, remoteCourseIds: number[], fresh: boolean): Promise<MoodleDeadlines>;
   download(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal): Promise<void>;
   /**
    * Start-up and every exit: remove our sign-in handler and anything it left. `closing` also
@@ -136,6 +145,7 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
   const recordingMaps = new Map<string, Map<string, Recording>>();
   const recordingsCache = new Map<string, { at: number; value: MoodleRecordings }>();
   const courseKey = (site: string, course: number) => `${site}\n${course}`;
+  const deadlinesCache = new Map<string, { at: number; value: MoodleDeadlines }>();
 
   const clearPending = async () => {
     if (!pending) return;
@@ -274,6 +284,41 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
     const value: MoodleRecordings = { files: recordingFiles([...map.values()]) };
     recordingsCache.set(courseKey(site, remoteCourseId), { at: now(), value });
     return value;
+  }
+
+  /** Timeline, assignments and status: reads only; nothing but dates and status is kept. */
+  async function loadDeadlines(site: string, courses: number[]): Promise<MoodleDeadlines> {
+    const { connection, access } = await connected(site);
+    const client = new MoodleClient({ site, token: connection.token, lang: "en", fetch: fetchFor(access) });
+    const at = Math.floor(now() / 1000);
+    const timeline: TimelineAnswer["events"] = [];
+    try {
+      let after: number | undefined;
+      for (let page = 0; page < MAX_TIMELINE_PAGES; page++) {
+        const answer = await withExpiry(connection, () => client.timeline(at - LATE_WINDOW_SECONDS, at + AHEAD_SECONDS, after));
+        timeline.push(...answer.events.slice(0, 50));
+        const last = answer.events.at(-1)?.id;
+        if (answer.events.length < 50 || !last || last === after) break;
+        after = last;
+      }
+    } catch (e) {
+      // Without the timeline the assignments are still worth showing.
+      if (e instanceof MoodleError && e.kind === "auth") throw e;
+      log("warn", `moodle timeline: ${e instanceof MoodleError ? e.message : "error"}`);
+    }
+    const assignments = await withExpiry(connection, () => client.assignments(courses));
+    const statuses = new Map<number, SubmissionStatus | null>();
+    for (const a of statusCandidates(assignments.filter((x) => courses.includes(x.course)), at)) {
+      try {
+        statuses.set(a.id, await withExpiry(connection, () => client.submissionStatus(a.id)));
+      } catch (e) {
+        if (e instanceof MoodleError && e.kind === "auth") throw e;
+        log("warn", `moodle submission status: ${e instanceof MoodleError ? e.message : "error"}`);
+      }
+    }
+    const { items, otherCourses } = deadlinesOf({ site, courses, timeline, assignments, statuses });
+    log("info", `moodle deadlines: ${items.length} items, ${statuses.size} statuses`);
+    return { items, otherCourses, checkedAt: new Date(now()).toISOString() };
   }
 
   /** One transcript as a Markdown file in the data folder (docs/rfc-panopto.md §7). */
@@ -420,6 +465,7 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       for (const key of [...contentsCache.keys()]) if (key.startsWith(`${site}\n`)) contentsCache.delete(key);
       for (const key of [...recordingMaps.keys()]) if (key.startsWith(`${site}\n`)) recordingMaps.delete(key);
       for (const key of [...recordingsCache.keys()]) if (key.startsWith(`${site}\n`)) recordingsCache.delete(key);
+      for (const key of [...deadlinesCache.keys()]) if (key.startsWith(`${site}\n`)) deadlinesCache.delete(key);
       panopto.forget(`${site}\n`);
     },
 
@@ -446,6 +492,19 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
         return cached.value;
       }
       return loadRecordings(site, remoteCourseId);
+    },
+
+    async deadlines(site, remoteCourseIds, fresh) {
+      const courses = [...new Set(remoteCourseIds)].sort((a, b) => a - b);
+      const key = `${site}\n${courses.join(",")}`;
+      const cached = deadlinesCache.get(key);
+      if (!fresh && cached && now() - cached.at < CONTENTS_TTL_MS) {
+        await connected(site);
+        return cached.value;
+      }
+      const value = await loadDeadlines(site, courses);
+      deadlinesCache.set(key, { at: now(), value });
+      return value;
     },
 
     async download(req, emit, signal) {
@@ -565,6 +624,7 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       contentsCache.clear();
       recordingMaps.clear();
       recordingsCache.clear();
+      deadlinesCache.clear();
       panopto.forget();
     },
   };

@@ -459,6 +459,16 @@ export function buildRoutes(ctx: AppContext): Route[] {
       },
     },
     {
+      method: "GET",
+      path: "/api/moodle/deadlines",
+      kind: "api",
+      handler: async (_q, res, url) => {
+        await moodleOn();
+        const courses = z.array(z.coerce.number().int().positive()).min(1).max(100).parse((url.searchParams.get("courses") ?? "").split(",").filter(Boolean));
+        json(res, 200, await moodle.deadlines(siteParam(url), courses, url.searchParams.get("fresh") === "1").catch(moodleError));
+      },
+    },
+    {
       method: "POST",
       path: "/api/moodle/download",
       kind: "api",

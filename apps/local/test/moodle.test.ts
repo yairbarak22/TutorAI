@@ -15,7 +15,7 @@ import { MoodleHttp, allowedUrl } from "../src/moodle/http.ts";
 import { createMoodle, type MoodleService } from "../src/moodle/index.ts";
 import { paths } from "../src/paths.ts";
 import { tempEnv } from "./helpers.ts";
-import { FAKE_PDF, startMockMoodle, type MockMoodle } from "./mock-moodle.ts";
+import { FAKE_PDF, defaultAssignments, defaultEvents, startMockMoodle, type MockMoodle } from "./mock-moodle.ts";
 
 let env: ReturnType<typeof tempEnv>;
 let mock: MockMoodle;
@@ -446,6 +446,68 @@ describe("courses and files", () => {
     expect(sleeps.filter((ms) => ms >= 2000)).toEqual([2000, 5000, 15000]);
     mock.fault = "challenge";
     await expect(moodle.courses(site, "he")).rejects.toMatchObject({ kind: "blocked" });
+  });
+});
+
+describe("deadlines and open assignments (docs/rfc-moodle-deadlines.md)", () => {
+  const at = () => Math.floor(clock / 1000);
+  const statusCalls = () => mock.requests.filter((r) => r.body.includes("wsfunction=mod_assign_get_submission_status")).length;
+  beforeEach(() => {
+    // The mock's dates follow the test clock, not the real one.
+    mock.courses[0].assignments = defaultAssignments(at());
+    mock.courses[1].events = defaultEvents(at());
+  });
+
+  it("lists assignments with their status and the timeline's other items, and counts courses not asked for", async () => {
+    const site = await connect();
+    const { items, otherCourses } = await moodle.deadlines(site, [101], false);
+    expect(items.map((i) => [i.key, i.status])).toEqual([
+      ["assign:501", "not_submitted"],
+      ["assign:502", "draft"],
+      ["assign:503", "submitted"],
+      ["assign:504", "not_submitted"],
+    ]);
+    expect(items[1]).toMatchObject({ course: 101, module: "assign", name: "תרגיל 2", url: `${site}/mod/assign/view.php?id=62` });
+    expect(otherCourses).toBe(1);
+    const both = await moodle.deadlines(site, [101, 102], false);
+    expect(both.items.find((i) => i.module === "quiz")).toMatchObject({ key: "quiz:cm71", status: "none", course: 102 });
+    expect(both.otherCourses).toBe(0);
+  });
+
+  it("never passes on grades, feedback, answers or instructions", async () => {
+    const site = await connect();
+    const answer = JSON.stringify(await moodle.deadlines(site, [101, 102], false));
+    expect(answer).not.toMatch(/95\.00|grade|feedback|יפה מאוד|my answer|הנחיות|summary|editsubmission/);
+  });
+
+  it("caches for ten minutes; a failed status call keeps the rest", async () => {
+    const site = await connect();
+    await moodle.deadlines(site, [101], false);
+    const first = statusCalls();
+    await moodle.deadlines(site, [101], false);
+    expect(statusCalls()).toBe(first);
+    mock.fault = "statusError";
+    const { items } = await moodle.deadlines(site, [101], true);
+    expect(items.map((i) => i.status)).toEqual(["unknown", "unknown", "unknown", "unknown"]);
+  });
+
+  it("checks the status of at most 30 assignments, soonest first, and follows the timeline's pages", async () => {
+    const site = await connect();
+    mock.courses[0].assignments = Array.from({ length: 120 }, (_, i) => ({ id: 1000 + i, cmid: 2000 + i, name: `A${i}`, due: at() + (i + 1) * 3600, status: "new" as const }));
+    mock.courses[1].events = Array.from({ length: 120 }, (_, i) => ({ id: 9000 + i, modulename: "quiz", cmid: 3000 + i, name: `Q${i}`, at: at() + (i + 1) * 3600 }));
+    const { items } = await moodle.deadlines(site, [101, 102], false);
+    expect(statusCalls()).toBe(30);
+    expect(items.filter((i) => i.status === "not_submitted").map((i) => i.key)).toEqual(Array.from({ length: 30 }, (_, i) => `assign:${1000 + i}`));
+    // 240 timeline items, 50 per page, at most 4 pages: the assignments' rows are joined, 200 read.
+    expect(mock.requests.filter((r) => r.body.includes("core_calendar_get_action_events_by_timesort")).length).toBe(4);
+    expect(items.filter((i) => i.module === "quiz").length).toBeGreaterThan(0);
+  });
+
+  it("marks the connection as ended when the token stopped working", async () => {
+    const site = await connect();
+    mock.fault = "expired";
+    await expect(moodle.deadlines(site, [101], true)).rejects.toMatchObject({ kind: "auth" });
+    await expect(moodle.deadlines(site, [101], false)).rejects.toMatchObject({ kind: "auth" });
   });
 });
 

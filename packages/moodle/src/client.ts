@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AssignmentsAnswer, type RemoteAssignment, SubmissionStatus, TimelineAnswer } from "./deadlines.ts";
 import { LaunchData, LtiList } from "./panopto.ts";
 import { type MoodleErrorKind, RawContents, RawCourse, type RemoteCourse, SiteInfo } from "./schemas.ts";
 
@@ -135,6 +136,22 @@ export class MoodleClient {
   /** The signed launch of one tool, as the Moodle app opens it. Reads only; secret: never logged. */
   launchData(toolId: number): Promise<LaunchData> {
     return this.call("mod_lti_get_tool_launch_data", { toolid: toolId }, LaunchData);
+  }
+
+  /** One page of the student's timeline: what needs doing, across all courses (docs/rfc-moodle-deadlines.md §6). */
+  timeline(from: number, to: number, afterEventId?: number): Promise<TimelineAnswer> {
+    return this.call("core_calendar_get_action_events_by_timesort", { timesortfrom: from, timesortto: to, limitnum: 50, ...(afterEventId ? { aftereventid: afterEventId } : {}) }, TimelineAnswer);
+  }
+
+  /** The assignments of these courses, with their dates. */
+  async assignments(courseIds: number[]): Promise<RemoteAssignment[]> {
+    if (!courseIds.length) return [];
+    return (await this.call("mod_assign_get_assignments", { courseids: courseIds }, AssignmentsAnswer)).courses.flatMap((c) => c.assignments);
+  }
+
+  /** Whether the student handed this assignment in, and any extension. Nothing else is read. */
+  submissionStatus(assignId: number): Promise<SubmissionStatus> {
+    return this.call("mod_assign_get_submission_status", { assignid: assignId }, SubmissionStatus);
   }
 }
 

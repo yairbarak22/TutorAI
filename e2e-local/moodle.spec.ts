@@ -217,3 +217,39 @@ test("lists a course's lecture recordings from Panopto and imports their transcr
   const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
   expect(stored).not.toMatch(/ASPXAUTH|auth-102|sig-22/);
 });
+
+test("shows what is due and what is still to hand in, on the course and on Home", async ({ page }) => {
+  await openHome(page);
+  const { dialog, moodleTab, href } = await signIn(page);
+  await dialog.getByLabel("הקישור מהדף של Moodle").fill(href);
+  await dialog.getByRole("button", { name: "חיבור", exact: true }).click();
+  await dialog.getByRole("button", { name: "לבחירת קורסים" }).click();
+  await moodleTab.close();
+  const courses = page.getByRole("dialog", { name: "ייבוא קורסים מ-Moodle" });
+  await courses.getByText("תורת הגרפים").click();
+  await courses.getByRole("button", { name: "ייבוא קורס אחד" }).click();
+
+  // The course: open assignments with their status, then the one that opens later; handed-in ones folded.
+  const section = page.getByTestId("moodle-assignments");
+  // Three open or opening later, and one handed in (folded).
+  await expect(section.getByTestId("deadline-row")).toHaveCount(4);
+  await expect(section.getByTestId("deadline-row").filter({ hasText: "תרגיל 3" })).toBeHidden();
+  await expect(section.getByTestId("deadline-row").filter({ hasText: "תרגיל 1" })).toContainText("באיחור של יומיים");
+  await expect(section.getByTestId("deadline-row").filter({ hasText: "תרגיל 2" })).toContainText("טיוטה");
+  await expect(section.getByTestId("deadline-row").filter({ hasText: "פרויקט" })).toContainText("נפתח ב-");
+  await expect(section.getByText("הוגשו ונסגרו (1)")).toBeVisible();
+  await expect(section.getByRole("link", { name: "פתיחת תרגיל 2 ב-Moodle" })).toHaveAttribute("href", /\/mod\/assign\/view\.php\?id=62$/);
+
+  // Home: what is late or due soon, across courses.
+  await page.goto("/#/");
+  const card = page.getByTestId("moodle-coming-up");
+  await expect(card.getByTestId("deadline-row")).toHaveCount(2);
+  await expect(card.getByTestId("deadline-row").first()).toContainText("תרגיל 1");
+  await expect(card.getByTestId("deadline-row").nth(1)).toContainText("מחר");
+
+  // Handed in on Moodle: gone from Home after an update.
+  await mock({ submit: 502 });
+  await card.getByRole("button", { name: "עדכון" }).click();
+  await expect(card.getByTestId("deadline-row")).toHaveCount(1);
+  await expect(card.getByText("תרגיל 2")).toHaveCount(0);
+});

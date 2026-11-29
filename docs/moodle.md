@@ -22,9 +22,18 @@ If the course has a Panopto activity in Moodle, its lecture recordings appear in
 - Automatic transcripts get names and terms wrong sometimes; each transcript says so at the top.
 - The design is in [rfc-panopto.md](rfc-panopto.md).
 
+## Deadlines and open assignments
+
+Once a course is linked, TutorAI shows what is due in it:
+
+- **Home → Coming up in Moodle** lists anything late and what is due in the next two weeks, across your linked courses.
+- **The course's Materials tab → Assignments and deadlines** lists the course's assignments: open ones first, then those that open later, then (folded) the ones you handed in or that closed.
+
+Each one shows when it is due and whether you handed it in ("Not submitted", "Draft", "Submitted", "Late", "Extension to …"), with a link to open it in Moodle. TutorAI checks again when you open the page if the last check is over half an hour old, and when you press **Update**. Handing in is still done in Moodle. TutorAI doesn't read grades or feedback. The design is in [rfc-moodle-deadlines.md](rfc-moodle-deadlines.md).
+
 ## What TutorAI can and cannot see
 
-- It can **read** the list of your courses and the files in them, with your own account: exactly what you can see in Moodle yourself. In Panopto it reads only the list of a course's recordings and their captions.
+- It can **read** the list of your courses and the files in them, and the dates of your assignments and whether you handed them in, with your own account: exactly what you can see in Moodle yourself. It doesn't read grades or feedback. In Panopto it reads only the list of a course's recordings and their captions.
 - It **never changes anything** in Moodle: no submissions, no posts, no marks.
 - It **never sees your password**. You type it on your institution's page, not in TutorAI.
 - Your files stay on your computer, in your TutorAI folder, like files you upload by hand. Nothing is shared with other students, and there is no TutorAI server.

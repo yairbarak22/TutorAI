@@ -44,6 +44,7 @@ import { localApi, localServer } from "./platform/local-server.ts";
 import { ServerLLM } from "./platform/server-llm.ts";
 import { moodleApi } from "./platform/moodle.ts";
 import { importFiles, type ImportOutcome, type SyncDeps } from "./moodle/sync.ts";
+import { refreshDeadlines } from "./moodle/deadlines.ts";
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -215,6 +216,22 @@ export class Engine {
       lang: () => (getLanguage() === "en" ? "en" : "he"),
       removeFile: (path) => this.root.files.remove(path),
     };
+  }
+
+  /** True while deadlines are being checked; one check at a time. */
+  checkingDeadlines = false;
+
+  /** Checks Moodle for the deadlines of every linked course (docs/rfc-moodle-deadlines.md §6). */
+  async refreshDeadlines(fresh = false) {
+    if (this.checkingDeadlines) return {};
+    this.checkingDeadlines = true;
+    this.bump();
+    try {
+      return await refreshDeadlines({ store: this.store, deadlines: (site, courses, f) => moodleApi.deadlines(site, courses, f) }, fresh);
+    } finally {
+      this.checkingDeadlines = false;
+      this.bump();
+    }
   }
 
   /** Courses with a Moodle import running, and how far each file has got (0 to 1). Survives a tab switch. */

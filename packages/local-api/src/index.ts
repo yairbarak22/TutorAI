@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MoodleErrorKind, RemoteCourse, RemoteFile } from "@tutorai/moodle";
+import { MoodleErrorKind, RemoteCourse, RemoteDeadline, RemoteFile } from "@tutorai/moodle";
 
 /**
  * The HTTP contract between TutorAI Local (apps/local) and the web app (apps/web).
@@ -139,7 +139,7 @@ export const PLAN_MODEL_PREFIX = "plan:";
 
 /* ---------------- Moodle connection (docs/rfc-moodle.md §8) ---------------- */
 
-export { MoodleErrorKind, RemoteCourse, RemoteFile };
+export { MoodleErrorKind, RemoteCourse, RemoteDeadline, RemoteFile };
 
 export const MoodleInstitutions = z.object({
   institutions: z.array(
@@ -233,6 +233,13 @@ export type MoodleContents = z.infer<typeof MoodleContents>;
 /** The course's lecture recordings in Panopto, as rows of the file list (docs/rfc-panopto.md §6). */
 export const MoodleRecordings = z.object({ files: z.array(RemoteFile) });
 export type MoodleRecordings = z.infer<typeof MoodleRecordings>;
+
+/**
+ * Deadlines of the given Moodle courses (docs/rfc-moodle-deadlines.md §6). `otherCourses`: how many
+ * courses not asked for have something on the timeline.
+ */
+export const MoodleDeadlines = z.object({ items: z.array(RemoteDeadline), otherCourses: z.number(), checkedAt: z.string() });
+export type MoodleDeadlines = z.infer<typeof MoodleDeadlines>;
 
 export const MoodleDownloadRequest = z.object({
   site: z.string().max(300),

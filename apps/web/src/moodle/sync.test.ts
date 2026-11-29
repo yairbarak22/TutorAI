@@ -284,9 +284,11 @@ describe("shared rules", () => {
     const old = Store.open(SQL);
     old.run("DROP TABLE moodle_files");
     old.run("DROP TABLE moodle_links");
+    old.run("DROP TABLE moodle_deadlines");
     old.run("UPDATE meta SET value='3' WHERE key='schema_version'");
     const reopened = Store.open(SQL, old.export());
     expect(reopened.moodleLinks()).toEqual([]);
-    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe("4");
+    expect(reopened.moodleDeadlines()).toEqual([]);
+    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe("5");
   });
 });

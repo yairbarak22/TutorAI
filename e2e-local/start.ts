@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { startMockOpenAI } from "../apps/local/test/mock-openai.ts";
-import { defaultRecordings, startMockMoodle, type MockCourse } from "../apps/local/test/mock-moodle.ts";
+import { defaultAssignments, defaultRecordings, startMockMoodle, type MockCourse } from "../apps/local/test/mock-moodle.ts";
 
 export const PORT = 4399;
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -49,6 +49,7 @@ const moodleCourses = (): MockCourse[] => [
         ],
       },
     ],
+    assignments: defaultAssignments(),
   },
   {
     id: 102,

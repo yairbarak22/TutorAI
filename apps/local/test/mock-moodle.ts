@@ -41,6 +41,26 @@ export interface MockRecording {
   /** Captions as SRT; none when absent. */
   srt?: string;
 }
+/** An assignment, with the student's submission. Times are seconds since 1970. */
+export interface MockAssignment {
+  id: number;
+  cmid: number;
+  name: string;
+  due: number;
+  cutoff?: number;
+  opens?: number;
+  /** No submission record at all: "none". */
+  status: "new" | "draft" | "submitted" | "none";
+  extension?: number;
+}
+/** A timeline item that isn't an assignment (a quiz closing, for example). */
+export interface MockEvent {
+  id: number;
+  modulename: string;
+  cmid: number;
+  name: string;
+  at: number;
+}
 export interface MockCourse {
   id: number;
   shortname: string;
@@ -48,9 +68,11 @@ export interface MockCourse {
   sections: { name: string; modules: MockModule[] }[];
   /** The recordings in this course's Panopto folder. */
   recordings?: MockRecording[];
+  assignments?: MockAssignment[];
+  events?: MockEvent[];
 }
 
-export type MockFault = "none" | "expired" | "maintenance" | "policy" | "challenge" | "429" | "redirectAway" | "fileJsonError" | "hugeFileError" | "nofunctions";
+export type MockFault = "none" | "expired" | "maintenance" | "policy" | "challenge" | "429" | "redirectAway" | "fileJsonError" | "hugeFileError" | "nofunctions" | "statusError";
 /** Panopto: forget the session once (the next request needs a new launch), or refuse every launch. */
 export type MockPanoptoFault = "none" | "sessionEnds" | "down";
 
@@ -84,6 +106,16 @@ export const defaultRecordings = (): MockRecording[] => [
   { id: "a1b2c3d4-0000-4000-8000-000000000003", name: "בדיקת סאונד", start: 1790700000, seconds: 7 },
 ];
 
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+/** One late, one open with a draft, one handed in, one that opens later; relative to now. */
+export const defaultAssignments = (now = nowSeconds()): MockAssignment[] => [
+  { id: 501, cmid: 61, name: "תרגיל 1", due: now - 2 * 86400, status: "none" },
+  { id: 502, cmid: 62, name: "תרגיל 2", due: now + 86400, status: "draft" },
+  { id: 503, cmid: 63, name: "תרגיל 3", due: now + 3 * 86400, status: "submitted" },
+  { id: 504, cmid: 64, name: "פרויקט", opens: now + 5 * 86400, due: now + 10 * 86400, status: "new" },
+];
+export const defaultEvents = (now = nowSeconds()): MockEvent[] => [{ id: 7001, modulename: "quiz", cmid: 71, name: "בוחן 1 נסגר", at: now + 2 * 86400 }];
+
 export const defaultCourses = (): MockCourse[] => [
   {
     id: 101,
@@ -108,6 +140,7 @@ export const defaultCourses = (): MockCourse[] => [
         ],
       },
     ],
+    assignments: defaultAssignments(),
   },
   {
     id: 102,
@@ -115,6 +148,7 @@ export const defaultCourses = (): MockCourse[] => [
     fullname: "תורת הסיבוכיות",
     sections: [{ name: "כללי", modules: [{ id: 21, modname: "forum", name: "הודעות" }, { id: 22, modname: "lti", name: "Panopto 2027", panopto: true }, { id: 23, modname: "lti", name: "Zoom 2027" }] }],
     recordings: defaultRecordings(),
+    events: defaultEvents(),
   },
 ];
 
@@ -165,7 +199,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         userid: 7,
         release: "4.5.16 (Build: 20261112)",
         downloadfiles: 1,
-        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents", "mod_lti_get_ltis_by_courses", "mod_lti_get_tool_launch_data"]).map((name) => ({ name, version: "2024100700" })),
+        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents", "mod_lti_get_ltis_by_courses", "mod_lti_get_tool_launch_data", "core_calendar_get_action_events_by_timesort", "mod_assign_get_assignments", "mod_assign_get_submission_status"]).map((name) => ({ name, version: "2024100700" })),
       };
     if (fn === "core_enrol_get_users_courses") {
       if (params.get("userid") !== "7") return [];
@@ -202,6 +236,42 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
       const endpoint = mod.panopto ? `${mock.base}/Panopto/LTI/LTI.aspx` : "https://zoom.example.org/lti/launch";
       return { endpoint, parameters: [{ name: "lti_message_type", value: "basic-lti-launch-request" }, { name: "resource_link_id", value: mod.id }, { name: "oauth_signature", value: `sig-${mod.id}` }] };
     }
+    if (fn === "core_calendar_get_action_events_by_timesort") {
+      const from = Number(params.get("timesortfrom") ?? 0);
+      const to = Number(params.get("timesortto") ?? Infinity);
+      const after = Number(params.get("aftereventid") ?? 0);
+      const limit = Number(params.get("limitnum") ?? 50);
+      // Like Moodle: only what still needs doing, with the course's details (which TutorAI drops).
+      const events = mock.courses
+        .flatMap((c) => [
+          ...(c.assignments ?? []).filter((a) => a.status !== "submitted").map((a) => ({ id: 6000 + a.id, name: `${a.name} להגשה`, modulename: "assign", eventtype: "due", instance: 1, timesort: a.due, overdue: a.due < Date.now() / 1000, url: `${mock.base}/mod/assign/view.php?id=${a.cmid}`, course: { id: c.id, fullname: c.fullname, summary: "<p>…</p>" }, action: { name: "הגשה", actionable: true, url: `${mock.base}/mod/assign/view.php?id=${a.cmid}&action=editsubmission` }, description: "<p>הנחיות</p>" })),
+          ...(c.events ?? []).map((e) => ({ id: e.id, name: e.name, modulename: e.modulename, eventtype: "close", instance: 1, timesort: e.at, overdue: false, url: `${mock.base}/mod/${e.modulename}/view.php?id=${e.cmid}`, course: { id: c.id, fullname: c.fullname }, action: { actionable: true } })),
+        ])
+        .filter((e) => e.timesort >= from && e.timesort <= to)
+        .sort((a, b) => a.timesort - b.timesort || a.id - b.id);
+      const start = after ? events.findIndex((e) => e.id === after) + 1 : 0;
+      const page = events.slice(start, start + limit);
+      return { events: page, firstid: page[0]?.id ?? 0, lastid: page.at(-1)?.id ?? 0 };
+    }
+    if (fn === "mod_assign_get_assignments") {
+      const ids = [...params.entries()].filter(([k]) => k.startsWith("courseids[")).map(([, v]) => Number(v));
+      return {
+        courses: mock.courses
+          .filter((c) => ids.includes(c.id))
+          .map((c) => ({ id: c.id, fullname: c.fullname, assignments: (c.assignments ?? []).map((a) => ({ id: a.id, cmid: a.cmid, course: c.id, name: a.name, duedate: a.due, cutoffdate: a.cutoff ?? 0, allowsubmissionsfromdate: a.opens ?? 0, nosubmissions: 0, intro: "<p>הנחיות המטלה</p>", grade: 100, teamsubmission: 0 })) })),
+        warnings: [],
+      };
+    }
+    if (fn === "mod_assign_get_submission_status") {
+      if (mock.fault === "statusError") return { exception: "moodle_exception", errorcode: "nopermissions", message: "no" };
+      const a = mock.courses.flatMap((c) => c.assignments ?? []).find((x) => x.id === Number(params.get("assignid")));
+      if (!a) return { exception: "dml_missing_record_exception", errorcode: "invalidrecord", message: "no assignment" };
+      return {
+        lastattempt: { submission: a.status === "none" ? null : { id: 1, status: a.status, plugins: [{ type: "onlinetext", editorfields: [{ text: "my answer" }] }] }, extensionduedate: a.extension ?? null, graded: a.status === "submitted", gradingstatus: "notgraded", cansubmit: false },
+        feedback: a.status === "submitted" ? { grade: { grade: "95.00" }, gradefordisplay: "95", plugins: [{ type: "comments", editorfields: [{ text: "יפה מאוד" }] }] } : undefined,
+        warnings: [],
+      };
+    }
     return { exception: "moodle_exception", errorcode: "invalidrecord", message: `unknown function ${fn}` };
   };
 
@@ -235,7 +305,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
 
       if (url.pathname === "/__mock" && req.method === "POST") {
         // The E2E drives the mock from another process.
-        const cmd = JSON.parse(body || "{}") as { reset?: boolean; fault?: MockFault; panoptoFault?: MockPanoptoFault; config?: MockMoodle["config"]; addFile?: { moduleId: number; filename: string; base64: string; modified?: number } };
+        const cmd = JSON.parse(body || "{}") as { reset?: boolean; fault?: MockFault; panoptoFault?: MockPanoptoFault; config?: MockMoodle["config"]; addFile?: { moduleId: number; filename: string; base64: string; modified?: number }; submit?: number };
         if (cmd.panoptoFault) mock.panoptoFault = cmd.panoptoFault;
         if (cmd.reset) {
           mock.fault = "none";
@@ -246,6 +316,10 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         }
         if (cmd.fault) mock.fault = cmd.fault;
         if (cmd.config !== undefined) mock.config = cmd.config;
+        if (cmd.submit) {
+          const a = mock.courses.flatMap((c) => c.assignments ?? []).find((x) => x.id === cmd.submit);
+          if (a) a.status = "submitted";
+        }
         if (cmd.addFile) {
           const target = mock.courses.flatMap((c) => c.sections.flatMap((s) => s.modules)).find((m) => m.id === cmd.addFile!.moduleId);
           target?.files?.push({ filename: cmd.addFile.filename, body: Buffer.from(cmd.addFile.base64, "base64"), modified: cmd.addFile.modified ?? 2000 });
