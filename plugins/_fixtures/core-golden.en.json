@@ -80,5 +80,102 @@
         "citations": ["S1"]
       }
     ]
+  },
+  "week-match": {
+    "matches": [
+      {
+        "id": "R1",
+        "lecture": 3,
+        "confidence": "high",
+        "reason": "The lecturer says today's class moves to conditional probability and Bayes' theorem, the topic of lecture 3.",
+        "new_topic_at": ""
+      }
+    ]
+  },
+  "week-overview": {
+    "title": "Conditional probability and Bayes' theorem",
+    "tldr": "How the probability of an event changes once you know another event happened, and how to reverse a condition with Bayes' theorem. It underlies every question in the course with partial information, and the exam almost always has a Bayes question.",
+    "steps": [
+      {
+        "title": "Conditional probability",
+        "markdown": "Knowing that $B$ happened \"shrinks\" the sample space to $B$, so $P(A|B)=\\frac{P(A\\cap B)}{P(B)}$, provided $P(B)>0$.",
+        "citations": [
+          "S1"
+        ]
+      },
+      {
+        "title": "The law of total probability",
+        "markdown": "Split the sample space into disjoint parts $B_1,\\dots,B_n$ and compute $P(A)$ as the sum of $P(A|B_i)P(B_i)$. This step almost always comes before Bayes.",
+        "citations": [
+          "S2"
+        ]
+      },
+      {
+        "title": "Bayes' theorem",
+        "markdown": "Reverses the direction of the condition: compute $P(B|A)$ from $P(A|B)$. The denominator $P(A)$ comes from the law of total probability.",
+        "citations": [
+          "S3"
+        ]
+      },
+      {
+        "title": "Independence",
+        "markdown": "$A$ and $B$ are independent when knowing one does not change the probability of the other: $P(A\\cap B)=P(A)P(B)$.",
+        "citations": [
+          "S4"
+        ]
+      }
+    ],
+    "emphasized": [
+      {
+        "point": "\"The exam almost always has a question on Bayes.\"",
+        "citations": [
+          "S6"
+        ]
+      },
+      {
+        "point": "The common mistake: confusing $P(+|\\text{sick})$ with $P(\\text{sick}|+)$. When the disease is rare, most positive results come from healthy people.",
+        "citations": [
+          "S7"
+        ]
+      }
+    ],
+    "practiced": [
+      {
+        "point": "Direct conditional probability on a small sample space (two dice given their sum).",
+        "citations": [
+          "S5"
+        ]
+      },
+      {
+        "point": "Two-stage urn questions: total probability first, then Bayes to find which urn the ball came from.",
+        "citations": [
+          "S5"
+        ]
+      }
+    ],
+    "formulas": [
+      {
+        "name": "Conditional probability",
+        "latex": "P(A|B)=\\frac{P(A\\cap B)}{P(B)}",
+        "meaning": "The probability of A once you know B happened.",
+        "citations": [
+          "S1"
+        ]
+      },
+      {
+        "name": "Bayes' theorem",
+        "latex": "P(B|A)=\\frac{P(A|B)\\,P(B)}{P(A)}",
+        "meaning": "Computes the reverse condition.",
+        "citations": [
+          "S3"
+        ]
+      }
+    ],
+    "self_check": [
+      "Why can a test with 99% sensitivity give a positive result that is most likely wrong?",
+      "When do you use the law of total probability before Bayes?",
+      "How do you check whether two events are independent?"
+    ],
+    "missing": ""
   }
 }

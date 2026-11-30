@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS sources (
   error TEXT,
   analyzed_batches INTEGER NOT NULL DEFAULT 0,      -- analysis batches finished (resume point)
   batch_chars INTEGER,                              -- batch size those batches were cut with
+  week INTEGER,                                     -- v6: lecture number set by the student or by content matching (0 = none)
+  week_by TEXT,                                     -- v6: manual | content (NULL: derived from the name / Moodle / date)
+  week_note TEXT,                                   -- v6: JSON {reason, check, suggested, carry} from content matching
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -195,5 +198,15 @@ CREATE TABLE IF NOT EXISTS moodle_deadlines (
   url TEXT NOT NULL,
   checked_at TEXT NOT NULL,
   UNIQUE (course_id, remote_key)
+);
+
+-- v6: the detailed page of each lecture (docs/rfc-weekly-topics.md §5).
+CREATE TABLE IF NOT EXISTS weeks (
+  course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL,                               -- lecture number
+  overview TEXT NOT NULL,                           -- JSON WeekOverview
+  inputs_hash TEXT NOT NULL,                        -- the lecture's files when it was written
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (course_id, n)
 );
 `;

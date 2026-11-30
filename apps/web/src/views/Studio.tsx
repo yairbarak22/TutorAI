@@ -252,6 +252,8 @@ function InputControl({
         onChange={onChange}
         options={[
           { value: "all", label: t("כל החומרים", "All materials") },
+          // Several files at once: a lecture's material, from the "Topics by lecture" page.
+          ...(String(value).includes(",") ? [{ value: String(value), label: t("החומר של ההרצאה", "This lecture's material") }] : []),
           ...engine.store
             .sources(courseId)
             .filter((s) => s.status === "ready" && s.kind === "material")

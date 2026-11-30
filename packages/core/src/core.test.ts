@@ -117,7 +117,7 @@ describe("search & retrieval", () => {
     const s = Store.open(SQL);
     const cid = seedCourse(s, fixture());
     const r = retrieve(s, cid, { query: "בייס" });
-    expect(r.sections).toHaveLength(8);
+    expect(r.sections).toHaveLength(12);
     expect(r.truncated).toBe(false);
     expect(r.text.indexOf("מרחב מדגם")).toBeLessThan(r.text.indexOf("נוסחת בייס"));
   });

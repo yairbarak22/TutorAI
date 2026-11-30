@@ -6,6 +6,7 @@ import type { FileStore } from "../files.ts";
 import { BASE_SYSTEM_PROMPT } from "../llm/prompts.ts";
 import { LLMError } from "../llm/anthropic.ts";
 import { formatSections } from "../retrieve.ts";
+import { matchRecordings, recordingInfo } from "../learner/weeks.ts";
 import { detectKind, parseDocx, parsePdf, parsePptx, parseText, renderPdfPagePng, type PdfDeps, type RawUnit } from "./parsers.ts";
 
 export interface IngestDeps {
@@ -62,6 +63,7 @@ export async function ingestSource(deps: IngestDeps, sourceId: number): Promise<
         report(0.35 + 0.6 * p, t("מנתח נושאים ומושגים…", "Analyzing topics and concepts…"));
       });
       store.setSourceStatus(sourceId, "ready", 1);
+      await matchIfRecording(deps, sourceId);
       report(1, t("מוכן", "Done"));
       return;
     }
@@ -117,6 +119,7 @@ export async function ingestSource(deps: IngestDeps, sourceId: number): Promise<
     });
     void ids;
     store.setSourceStatus(sourceId, "ready", 1);
+    await matchIfRecording(deps, sourceId);
     report(1, t("מוכן", "Done"));
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -129,6 +132,21 @@ export async function ingestSource(deps: IngestDeps, sourceId: number): Promise<
     store.setSourceStatus(sourceId, "error", 0, msg);
     report(0, msg);
     throw e;
+  }
+}
+
+/**
+ * A lecture recording just finished: match it to its lecture by content (docs/rfc-weekly-topics.md §4).
+ * Best effort: the recording is ready either way, and the student can ask for the match again.
+ */
+async function matchIfRecording(deps: IngestDeps, sourceId: number) {
+  const source = deps.store.source(sourceId);
+  if (!source || source.kind !== "material" || source.week_by === "manual") return;
+  if (!recordingInfo(deps.store.sectionsOfSource(sourceId)).recording) return;
+  try {
+    await matchRecordings(deps, source.course_id, { sourceIds: [sourceId] });
+  } catch {
+    /* no match yet: the name and date still place it */
   }
 }
 

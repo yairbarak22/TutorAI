@@ -8,7 +8,8 @@ import type { ChatTurn, LLMApi, LLMCallOptions } from "@tutorai/sdk";
  *  - end-to-end browser tests.
  *
  * Responses are looked up by `opts.tag`. Citations in fixtures are written as S1..Sn and
- * remapped to the real section ids present in the request context, in order.
+ * remapped to the real section ids present in the request context, in order. Recording ids
+ * (R1..Rn, for matching recordings to lectures) are remapped the same way.
  */
 export class MockLLM implements LLMApi {
   calls: { tag?: string; prompt: string; context?: string }[] = [];
@@ -23,7 +24,8 @@ export class MockLLM implements LLMApi {
     return [...new Set([...src.matchAll(/id="(S\d+)"/g)].map((m) => m[1]))];
   }
 
-  private remap<T>(value: T, ids: string[]): T {
+  private remap<T>(value: T, ids: string[], recordings: string[] = []): T {
+    if (recordings.length) value = JSON.parse(JSON.stringify(value).replace(/"R(\d+)"/g, (_m, n) => `"${recordings[(Number(n) - 1) % recordings.length]}"`));
     if (!ids.length) return value;
     const json = JSON.stringify(value).replace(/"S(\d+)"/g, (_m, n) => `"${ids[(Number(n) - 1) % ids.length]}"`);
     return JSON.parse(json.replace(/\[S(\d+)\]/g, (_m, n) => `[${ids[(Number(n) - 1) % ids.length]}]`));
@@ -43,7 +45,8 @@ export class MockLLM implements LLMApi {
   async object<S extends z.ZodType>(schema: S, opts: LLMCallOptions): Promise<z.infer<S>> {
     this.calls.push({ tag: opts.tag, prompt: opts.prompt, context: opts.context });
     const ids = this.ids(opts);
-    const out = this.remap(this.find(opts.tag), ids);
+    const recordings = [...new Set([...`${opts.context ?? ""}`.matchAll(/<recording id="(R\d+)"/g)].map((m) => m[1]))];
+    const out = this.remap(this.find(opts.tag), ids, recordings);
     // Simulate the model "writing" so progress UIs behave like they do with the real API.
     const total = JSON.stringify(out).length;
     const steps = 12;

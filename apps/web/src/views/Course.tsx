@@ -9,7 +9,7 @@ import { t } from "../i18n.tsx";
 import { Materials } from "./Materials.tsx";
 import { DailySession } from "./Session.tsx";
 import { MistakesNotebook } from "./Mistakes.tsx";
-import { Concepts } from "./Concepts.tsx";
+import { Weeks } from "./Weeks.tsx";
 import { Studio } from "./Studio.tsx";
 import { ArtifactView, ArtifactList } from "./ArtifactView.tsx";
 import { Tutor } from "./Tutor.tsx";
@@ -70,7 +70,7 @@ export function CourseView({ id, tab, sub }: { id: number; tab: string; sub?: st
       {tab === "session" && <DailySession courseId={id} />}
       {tab === "mistakes" && <MistakesNotebook courseId={id} />}
       {tab === "materials" && <Materials courseId={id} />}
-      {tab === "concepts" && <Concepts courseId={id} />}
+      {tab === "weeks" && <Weeks courseId={id} sub={sub} />}
       {tab === "studio" && <Studio courseId={id} preselect={sub} />}
       {tab === "tutor" && <Tutor courseId={id} />}
       {tab === "review" && <Review courseId={id} />}

@@ -289,6 +289,6 @@ describe("shared rules", () => {
     const reopened = Store.open(SQL, old.export());
     expect(reopened.moodleLinks()).toEqual([]);
     expect(reopened.moodleDeadlines()).toEqual([]);
-    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe("5");
+    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe("6");
   });
 });

@@ -25,6 +25,11 @@ export interface Source {
   error: string | null;
   analyzed_batches: number;
   batch_chars: number | null;
+  /** Lecture number set by the student or by content matching (0 = no lecture); null = derived. */
+  week: number | null;
+  week_by: "manual" | "content" | null;
+  /** JSON from content matching: {reason, check, suggested, carry}. */
+  week_note: string | null;
   created_at: string;
 }
 export interface Section {
@@ -191,6 +196,12 @@ export class Store {
       if (!cols.includes("analyzed_batches")) this.db.run("ALTER TABLE sources ADD COLUMN analyzed_batches INTEGER NOT NULL DEFAULT 0");
       if (!cols.includes("batch_chars")) this.db.run("ALTER TABLE sources ADD COLUMN batch_chars INTEGER");
     }
+    if (from < 6) {
+      // v6: topics by lecture (sources.week, week_by, week_note). The weeks table comes from SCHEMA_SQL.
+      const cols = this.all<{ name: string }>("PRAGMA table_info(sources)").map((c) => c.name);
+      for (const [c, type] of [["week", "INTEGER"], ["week_by", "TEXT"], ["week_note", "TEXT"]])
+        if (!cols.includes(c)) this.db.run(`ALTER TABLE sources ADD COLUMN ${c} ${type}`);
+    }
     this.db.run("INSERT INTO meta(key,value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [String(SCHEMA_VERSION)]);
   }
 
@@ -302,11 +313,26 @@ export class Store {
   setAnalysisCursor(id: number, analyzedBatches: number, batchChars: number | null) {
     this.run("UPDATE sources SET analyzed_batches=?, batch_chars=? WHERE id=?", [analyzedBatches, batchChars, id]);
   }
+  /** Pins a source to a lecture (`by` "manual" or "content"), or clears it back to derived (week null). */
+  setSourceWeek(id: number, week: number | null, by: Source["week_by"], note: string | null = null) {
+    this.run("UPDATE sources SET week=?, week_by=?, week_note=? WHERE id=?", [week, week === null ? null : by, note, id]);
+  }
   setSourceKind(id: number, kind: Source["kind"]) {
     this.run("UPDATE sources SET kind=? WHERE id=?", [kind, id]);
   }
   deleteSource(id: number) {
     this.run("DELETE FROM sources WHERE id=?", [id]);
+  }
+
+  /* -------- lectures (docs/rfc-weekly-topics.md) -------- */
+  weekPage(courseId: number, n: number): { overview: string; inputs_hash: string; created_at: string } | undefined {
+    return this.get("SELECT overview, inputs_hash, created_at FROM weeks WHERE course_id=? AND n=?", [courseId, n]);
+  }
+  saveWeekPage(courseId: number, n: number, overview: unknown, inputsHash: string) {
+    this.run(
+      "INSERT INTO weeks(course_id,n,overview,inputs_hash) VALUES(?,?,?,?) ON CONFLICT(course_id,n) DO UPDATE SET overview=excluded.overview, inputs_hash=excluded.inputs_hash, created_at=datetime('now')",
+      [courseId, n, JSON.stringify(overview), inputsHash],
+    );
   }
 
   /* -------- Moodle links (no secrets: the token stays with TutorAI Local) -------- */

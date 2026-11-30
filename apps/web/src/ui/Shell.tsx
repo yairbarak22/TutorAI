@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpen,
   CalendarDays,
+  CalendarRange,
   ChartLine,
   Check,
   ChevronLeft,
@@ -19,7 +20,6 @@ import {
   Menu,
   MessageSquare,
   MessagesSquare,
-  Network,
   NotebookPen,
   PanelLeft,
   PanelRight,
@@ -39,7 +39,7 @@ import { Alert } from "./components.tsx";
 export const COURSE_SECTIONS = [
   { id: "session", he: "סשן יומי", en: "Daily session", icon: Zap, get label() { return t(this.he, this.en); } },
   { id: "materials", he: "חומרים", en: "Materials", icon: FileText, get label() { return t(this.he, this.en); } },
-  { id: "concepts", he: "מפת מושגים", en: "Concept map", icon: Network, get label() { return t(this.he, this.en); } },
+  { id: "weeks", he: "נושאים לפי הרצאה", en: "Topics by lecture", icon: CalendarRange, get label() { return t(this.he, this.en); } },
   { id: "studio", he: "כלים", en: "Tools", icon: Sparkles, get label() { return t(this.he, this.en); } },
   { id: "tutor", he: "מורה פרטי", en: "Tutor", icon: MessagesSquare, get label() { return t(this.he, this.en); } },
   { id: "review", he: "חזרה", en: "Review", icon: Layers, get label() { return t(this.he, this.en); } },
@@ -115,7 +115,7 @@ const kvSet = (k: string, v: string) => {
 };
 
 /** Sidebar "Learn" group. The other course pages are reached from Home, the daily session and the tools. */
-const LEARN_IDS = ["materials", "concepts", "tutor"] as const;
+const LEARN_IDS = ["materials", "weeks", "tutor"] as const;
 const STUDY_PLAN_TOOL = "study-plan";
 
 /** Tools the student pinned under "Tools" in the sidebar (tool ids, in the order they were added). */

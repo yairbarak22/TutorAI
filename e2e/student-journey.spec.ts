@@ -49,7 +49,7 @@ test("upload PDF, PPTX, DOCX and a sample exam → all processed", async ({ page
   await expect(page.getByTestId("source-row")).toHaveCount(4);
 });
 
-test("concept map, tools, quiz → mastery, flashcards → review, tutor with citations", async ({ page }) => {
+test("topics by lecture, tools, quiz → mastery, flashcards → review, tutor with citations", async ({ page }) => {
   await onboard(page);
   await page.getByRole("button", { name: "קורס לדוגמה: הסתברות" }).click();
 
@@ -65,19 +65,31 @@ test("concept map, tools, quiz → mastery, flashcards → review, tutor with ci
   await page.getByTestId("pinned-tools").getByRole("button", { name: "הסרת כרטיסיות מהתפריט" }).click();
   await expect(page.getByTestId("pinned-tools").getByRole("link", { name: "כרטיסיות" })).toHaveCount(0);
 
-  await tab(page, /מפת מושגים/).click();
-  await expect(page.getByTestId("concept-card")).toHaveCount(8);
-  // The file filter is a dropdown that starts on all materials.
-  const fileFilter = page.getByRole("combobox", { name: "סינון לפי קובץ" });
-  await expect(fileFilter).toHaveText(/כל החומרים/);
-  await fileFilter.click();
-  await page.getByRole("option", { name: /הרצאה 1/ }).click();
-  await expect(page.getByTestId("concept-card")).toHaveCount(2);
-  await fileFilter.click();
-  await page.getByRole("option", { name: /כל החומרים/ }).click();
-  await expect(page.getByTestId("concept-card")).toHaveCount(8);
-  await page.getByTestId("concept-card").filter({ hasText: "בייס" }).first().click();
-  await expect(page.getByTestId("concept-panel")).toContainText("כדאי ללמוד קודם");
+  // Topics by lecture: slides, the tutorial and the recording of the same lecture together.
+  await tab(page, /נושאים לפי הרצאה/).click();
+  const cards = page.getByTestId("lecture-card");
+  await expect(cards).toHaveCount(3); // lectures 1, 3 and 5
+  const lecture3 = cards.filter({ hasText: "הרצאה 3" });
+  await expect(lecture3).toContainText("תרגול 3");
+  // The recording's name has no number and it is the only one, so by date alone it lands in lecture 1…
+  await expect(cards.filter({ hasText: "הרצאה 1" })).toContainText("Probability 2026-03-17");
+  // …until it is matched by what the lecturer says, which points to lecture 3 (and flags the disagreement).
+  await page.getByRole("button", { name: /זיהוי הקלטות לפי התוכן/ }).click();
+  await expect(lecture3).toContainText("Probability 2026-03-17");
+  await expect(lecture3).toContainText("כדאי לבדוק");
+  await expect(lecture3).toContainText("נוסחת בייס");
+
+  // The lecture page is written from all three files on first open.
+  await lecture3.getByRole("link").first().click();
+  const lecturePage = page.getByTestId("lecture-page");
+  await expect(lecturePage).toContainText("מה המרצה הדגיש בכיתה", { timeout: 15_000 });
+  await expect(lecturePage).toContainText("מה תרגלנו בתרגול");
+  await expect(lecturePage.locator(".katex").first()).toBeVisible();
+  await expect(lecturePage.getByTestId("lecture-concept").filter({ hasText: "נוסחת בייס" })).toBeVisible();
+  await expect(lecturePage.getByRole("link", { name: /הרצאה 1/ }).first()).toBeVisible(); // builds on lecture 1
+  // Practice goes to the quiz with only this lecture's material.
+  await lecturePage.getByRole("button", { name: "חידון על ההרצאה" }).click();
+  await expect(page.getByRole("combobox").filter({ hasText: "החומר של ההרצאה" })).toBeVisible();
 
   // Summary with citations that open the source
   await tab(page, /כלים/).click();
