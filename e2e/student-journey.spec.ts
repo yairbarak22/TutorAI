@@ -85,6 +85,11 @@ test("topics by lecture, tools, quiz → mastery, flashcards → review, tutor w
   await expect(lecturePage).toContainText("מה המרצה הדגיש בכיתה", { timeout: 15_000 });
   await expect(lecturePage).toContainText("מה תרגלנו בתרגול");
   await expect(lecturePage.locator(".katex").first()).toBeVisible();
+  // Sources are folded under each paragraph and open on demand.
+  const sources = lecturePage.getByTestId("lecture-sources").first();
+  await expect(sources.getByTestId("cite-chip").first()).toBeHidden();
+  await sources.locator("summary").click();
+  await expect(sources.getByTestId("cite-chip").first()).toBeVisible();
   await expect(lecturePage.getByTestId("lecture-concept").filter({ hasText: "נוסחת בייס" })).toBeVisible();
   await expect(lecturePage.getByRole("link", { name: /הרצאה 1/ }).first()).toBeVisible(); // builds on lecture 1
   // Practice goes to the quiz with only this lecture's material.

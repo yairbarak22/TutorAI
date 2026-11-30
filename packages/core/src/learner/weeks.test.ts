@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import initSqlJs from "sql.js";
 import { Store } from "../db/store.ts";
 import { MockLLM } from "../llm/mock.ts";
-import { decideRecording, isTutorialName, lectureNumber, lecturePage, matchRecordings, planLectures, topicFromName, writeLecturePage } from "./weeks.ts";
+import { cutText, decideRecording, isTutorialName, lectureNumber, lecturePage, matchRecordings, planLectures, topicFromName, writeLecturePage } from "./weeks.ts";
 
 const SQL = await initSqlJs();
 
@@ -35,6 +35,14 @@ describe("lecture numbers from names", () => {
     expect(topicFromName("הרצאה 3 - הסתברות מותנית ובייס.pptx")).toBe("הסתברות מותנית ובייס");
     expect(topicFromName("Lecture_05_Bayes rule.pdf")).toBe("Bayes rule");
     expect(topicFromName("02 - Axioms.pdf")).toBe("Axioms");
+  });
+});
+
+describe("cutText", () => {
+  it("never leaves half of a two-part character (math letters, emoji)", () => {
+    expect(cutText("ab𝑃c", 3)).toBe("ab");
+    expect(cutText("ab𝑃c", 4)).toBe("ab𝑃");
+    expect(cutText("😀😀", 3)).toBe("😀");
   });
 });
 
@@ -164,6 +172,20 @@ describe("matching recordings by content", () => {
 });
 
 describe("the lecture page", () => {
+  it("cuts long material without breaking characters", async () => {
+    const store = Store.open(SQL);
+    const courseId = store.createCourse("סיבוכיות");
+    const id = store.addSource({ course_id: courseId, name: "lec3.pdf", kind: "material", mime: "text/plain", path: "a", hash: "a", size: 1 });
+    // Long enough to be shortened; each section is full of 𝑃 (two UTF-16 units each).
+    store.replaceSections(courseId, id, Array.from({ length: 40 }, (_, i) => ({ anchor: `p. ${i + 1}`, page: i + 1, title: "", text: "𝑃".repeat(1500) })));
+    store.setSourceWeek(id, 3, "manual");
+    const llm = new MockLLM({ "week-overview": { title: "", tldr: "", steps: [], emphasized: [], practiced: [], formulas: [], self_check: [], missing: "" } });
+    await writeLecturePage({ store, llm }, courseId, 3);
+    const ctx = llm.calls[0].context!;
+    expect(ctx.length).toBeLessThan(60_000);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(ctx)).toBe(false);
+  });
+
   it("is written from all the lecture's files, cites only its own material, and goes stale when files change", async () => {
     const { store, courseId, ids } = course();
     const llm = new MockLLM({

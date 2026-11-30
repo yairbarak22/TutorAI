@@ -345,7 +345,7 @@ export async function matchRecordings(deps: { store: Store; llm: LLMApi }, cours
       const date = f.date ? new Date(f.date * 1000).toISOString().slice(0, 10) : "unknown";
       return `<recording id="R${f.source.id}" name="${attr(f.source.name)}" date="${date}" kind="${f.tutorial ? "tutorial" : "lecture"}">\n${
         titles.length ? `Section titles: ${titles.slice(0, 12).join(" · ")}\n` : ""
-      }Opening of the transcript:\n${opening.slice(0, OPENING_CHARS)}\n</recording>`;
+      }Opening of the transcript:\n${cutText(opening, OPENING_CHARS)}\n</recording>`;
     });
     const out = await llm.object(RecordingMatch, {
       tier: "fast",
@@ -370,6 +370,14 @@ export async function matchRecordings(deps: { store: Store; llm: LLMApi }, cours
     }
   }
   return done;
+}
+
+/**
+ * The first `n` characters of `s` without splitting a character in two: math letters (𝑃) and emoji
+ * are two UTF-16 units, and half of one makes the request invalid JSON for the API.
+ */
+export function cutText(s: string, n: number): string {
+  return s.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
 }
 
 const attr = (s: string) => s.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
@@ -417,7 +425,7 @@ export async function writeLecturePage(deps: { store: Store; llm: LLMApi }, cour
   // Titles, summaries and an excerpt of each section; shorter excerpts when the lecture is long.
   const total = sections.reduce((a, s) => a + s.text.length, 0);
   const excerpt = total <= PAGE_BUDGET ? Infinity : Math.max(0, Math.floor(PAGE_BUDGET / Math.max(1, sections.length)) - 200);
-  const condensed = sections.map((s) => ({ ...s, text: [s.title, s.summary, excerpt === Infinity ? s.text : s.text.slice(0, excerpt)].filter(Boolean).join("\n") }));
+  const condensed = sections.map((s) => ({ ...s, text: [s.title, s.summary, excerpt === Infinity ? s.text : cutText(s.text, excerpt)].filter(Boolean).join("\n") }));
   const neighbours = plan.lectures
     .filter((l) => Math.abs(l.n - n) <= 2 && l.n !== n)
     .map((l) => `Lecture ${l.n}: ${l.title}`)
