@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Box, CalendarRange, FileText, Layers, ListChecks, NotebookText, PencilLine, RefreshCw, TriangleAlert, Video } from "lucide-react";
+import { ArrowLeft, ArrowRight, Box, ChevronDown, Paperclip, CalendarRange, FileText, Layers, ListChecks, NotebookText, PencilLine, RefreshCw, TriangleAlert, Video } from "lucide-react";
 import {
   conceptInfos,
   lecturePage,
@@ -396,7 +396,7 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
                   <div className="min-w-0 flex-1">
                     <h4 className="text-[14px] font-semibold">{s.title}</h4>
                     <Markdown text={s.markdown} className="mt-1 text-[14px] leading-7 text-ink-2" />
-                    <CitationChips ids={s.citations} />
+                    <Sources ids={s.citations} />
                   </div>
                 </li>
               ))}
@@ -412,7 +412,7 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
                     <div className="text-[13px] font-semibold">{f.name}</div>
                     <Markdown text={`$$${f.latex}$$`} />
                     <p className="text-[13px] leading-6 text-ink-2">{f.meaning}</p>
-                    <CitationChips ids={f.citations} />
+                    <Sources ids={f.citations} />
                   </li>
                 ))}
               </ul>
@@ -466,6 +466,21 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
   );
 }
 
+/** A paragraph's citations, folded behind one small "Sources (n)" toggle so they don't crowd the text. */
+function Sources({ ids }: { ids: string[] }) {
+  if (!ids.length) return null;
+  return (
+    <details className="group mt-1.5" data-testid="lecture-sources">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-xs text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        <Paperclip size={11} />
+        {ids.length === 1 ? t("מקור אחד", "1 source") : t(`${ids.length} מקורות`, `${ids.length} sources`)}
+        <ChevronDown size={12} className="transition-transform group-open:rotate-180" />
+      </summary>
+      <CitationChips ids={ids} />
+    </details>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card className="p-5">
@@ -482,7 +497,7 @@ function Points({ title, items }: { title: string; items: { point: string; citat
         {items.map((p, i) => (
           <li key={i} className="text-[14px] leading-6 text-ink-2">
             <Markdown text={p.point} />
-            <CitationChips ids={p.citations} />
+            <Sources ids={p.citations} />
           </li>
         ))}
       </ul>
