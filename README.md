@@ -6,11 +6,11 @@
 [![Star on GitHub](https://img.shields.io/github/stars/yairbarak22/TutorAI?label=%E2%AD%90%20Star&labelColor=black&color=2563EB&style=for-the-badge)](https://github.com/yairbarak22/TutorAI)
 [![Languages](https://img.shields.io/badge/Hebrew%20%7C%20English-RTL%20%2B%20LTR-2563EB?labelColor=black&style=for-the-badge)](#)
 
-![The concept map of a course: concepts in stages from foundations to advanced, colored by mastery, with one concept's prerequisite chain in focus](docs/screenshots/concept-map.png)
+![Topics by lecture: one card per lecture with what it covered, its key concepts colored by mastery, and its slides, tutorial and recording](docs/screenshots/weeks.png)
 
 TutorAI is an open-source study companion for university students.
 
-Upload a course's materials and it builds a map of the course's concepts, tracks what you already know, and gives you tools that help you learn instead of handing you answers. It runs in your browser with nothing to install and no server, and your materials stay on your computer. If you already pay for Claude or ChatGPT, a one-line install lets you use that plan instead of an API key.
+Upload a course's slides, tutorials and lecture recordings and it explains what each lecture covered, tracks what you already know, and gives you tools that help you learn instead of handing you answers. It runs in your browser with nothing to install and no server, and your materials stay on your computer. If you already pay for Claude or ChatGPT, a one-line install lets you use that plan instead of an API key.
 
 Use it with Claude, with a free open-source model running on your own machine, or both.
 

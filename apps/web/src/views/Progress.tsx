@@ -6,7 +6,7 @@ import { useEngine } from "../engine.ts";
 import { go, href } from "../router.ts";
 import { Alert, Button, Card, Empty, Panel, ProgressBar, Spinner, errorMessage } from "../ui/components.tsx";
 import { daysUntil } from "./Home.tsx";
-import { masteryLabel } from "./Concepts.tsx";
+import { masteryLabel } from "../ui/mastery.tsx";
 import { t } from "../i18n.tsx";
 
 export function ProgressView({ courseId }: { courseId: number }) {

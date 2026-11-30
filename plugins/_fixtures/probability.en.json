@@ -67,6 +67,42 @@
           "text": "Expectation: E[X] = Σ x·P(X = x).\nLinearity of expectation: E[aX + bY] = aE[X] + bE[Y] — always true, even when the variables are dependent!\nExample: the expected number of fixed points of a random permutation of n elements is 1 (a sum of indicators, each with expectation 1/n).\nVariance: Var(X) = E[X²] − (E[X])²."
         }
       ]
+    },
+    {
+      "name": "Tutorial 3 - Conditional probability.pdf",
+      "kind": "material",
+      "sections": [
+        {
+          "anchor": "p. 1",
+          "title": "Exercises on conditional probability and Bayes",
+          "summary": "Three exercises: two dice given their sum, urns, and a medical test with Bayes' theorem.",
+          "text": "Exercise 1: Two dice are rolled. What is the probability that the first die shows 6, given that the sum is 9?\nExercise 2: Urn A holds 3 white and 2 black balls, urn B 1 white and 4 black. An urn is picked at random and a ball drawn. What is the probability the ball is white? Given it is white, what is the probability urn A was picked?\nExercise 3: A test with 95% sensitivity and a 2% false-positive rate, for a prevalence of 0.5%. Compute the probability of being sick given a positive result.\nMethod: define the events, identify which conditional probabilities are given, and use the law of total probability before Bayes."
+        }
+      ]
+    },
+    {
+      "name": "Probability 2026-03-17.md",
+      "kind": "material",
+      "sections": [
+        {
+          "anchor": "Section 1",
+          "title": "Probability 2026-03-17",
+          "summary": "Transcript of the class recording of 17 March.",
+          "text": "Probability 2026-03-17\nTranscript of a lecture recording from Panopto · 2026-03-17"
+        },
+        {
+          "anchor": "Section 2",
+          "title": "Opening: from conditional probability to Bayes",
+          "summary": "The lecturer recalls sample spaces from last time and introduces conditional probability and Bayes' theorem.",
+          "text": "00:00:00\nGood morning. Last time we talked about sample spaces and the axioms. Today we move to conditional probability: what happens to the probability of an event once we already know something. By the end of class we'll reach Bayes' theorem, probably the most important formula in the course. Note: the exam almost always has a question on Bayes."
+        },
+        {
+          "anchor": "Section 3",
+          "title": "The common mistake with a medical test",
+          "summary": "The lecturer stresses that a positive result on a sensitive test does not mean you are probably sick when the disease is rare.",
+          "text": "00:12:00\nNow the example everyone gets wrong. A test with 99 percent sensitivity comes back positive. Most people say: I'm probably sick. But if the disease is rare, one percent, most positive results come from healthy people. Don't confuse P of positive given sick with P of sick given positive. That is exactly the mistake I see in every exam."
+        }
+      ]
     }
   ],
   "concepts": [

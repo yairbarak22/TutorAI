@@ -8,7 +8,11 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   if (parts[0] === "settings") return { name: "settings" };
-  if (parts[0] === "course" && Number(parts[1])) return { name: "course", id: Number(parts[1]), tab: parts[2] ?? "materials", sub: parts[3] };
+  if (parts[0] === "course" && Number(parts[1])) {
+    // "concepts" was the concept map, replaced by topics by lecture (old bookmarks keep working).
+    if (parts[2] === "concepts") return { name: "course", id: Number(parts[1]), tab: "weeks" };
+    return { name: "course", id: Number(parts[1]), tab: parts[2] ?? "materials", sub: parts[3] };
+  }
   return { name: "home" };
 }
 

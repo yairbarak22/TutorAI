@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChartLine, ClipboardCheck, FolderOpen, Globe, GraduationCap, Lock, Network, Upload } from "lucide-react";
+import { ChartLine, ClipboardCheck, FolderOpen, Globe, GraduationCap, Lock, CalendarRange, Upload } from "lucide-react";
 import { folderSupported, importBackup, pickFolder, serverRoot, useBrowserStorage, type DataRoot } from "../platform/storage.ts";
 import { secrets } from "../platform/secrets.ts";
 import { localServer } from "../platform/local-server.ts";
@@ -100,7 +100,7 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot) => void }) {
             <ul className="space-y-2">
               {[
                 { icon: <Upload size={18} />, g: 6, text: t("מעלים מצגות, סיכומים ומבחנים לדוגמה מכל קורס", "Upload slides, summaries and sample exams from any course") },
-                { icon: <Network size={18} />, g: 3, text: t("מפת מושגים, סיכומים, מורה פרטי שמצטט את החומר, חידונים וכרטיסיות", "Concept maps, summaries, a tutor that cites your material, quizzes and flashcards") },
+                { icon: <CalendarRange size={18} />, g: 3, text: t("מה למדתם בכל הרצאה, סיכומים, מורה פרטי שמצטט את החומר, חידונים וכרטיסיות", "What each lecture covered, summaries, a tutor that cites your material, quizzes and flashcards") },
                 { icon: <ClipboardCheck size={18} />, g: 5, text: t("מבחנים חדשים בסגנון המבחנים לדוגמה, עם בדיקה לפי מחוון", "New exams in the style of the sample exams, graded against a rubric") },
                 { icon: <ChartLine size={18} />, g: 1, text: t("מעקב שליטה לפי מושג ותוכנית לימוד עד המבחן", "Mastery tracking per concept and a study plan up to the exam") },
               ].map((f) => (

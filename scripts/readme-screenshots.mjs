@@ -54,11 +54,12 @@ for (let i = 0; i < (await questions.count()); i++) {
 }
 await page.waitForTimeout(1500);
 
-// Concept map, with one concept in focus (the README hero)
+// Topics by lecture (the README hero)
 await go("/");
-await tab(/Concept map/).click();
-await page.getByTestId("concept-card").filter({ hasText: "Bayes" }).first().click();
-await shot("concept-map");
+await tab(/Topics by lecture/).click();
+await page.getByRole("button", { name: /Match recordings by content/ }).click();
+await page.getByTestId("lecture-card").filter({ hasText: "Lecture 3" }).getByText("Probability 2026-03-17").waitFor();
+await shot("weeks");
 
 // Today's session
 await tab(/Daily session/).click();

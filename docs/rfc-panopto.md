@@ -4,7 +4,7 @@ Status: **accepted; implemented for Reichman University** · Owner: core maintai
 
 ## 1. Summary
 
-Most courses keep their lecture recordings in Panopto, and Panopto makes an automatic transcript of each one. With this change, a student who has connected Moodle sees the course's recordings next to its files and can import their transcripts as study material. The tutor, the concept map, summaries and quizzes then use what was said in class, with citations to the time in the lecture.
+Most courses keep their lecture recordings in Panopto, and Panopto makes an automatic transcript of each one. With this change, a student who has connected Moodle sees the course's recordings next to its files and can import their transcripts as study material. The tutor, the lecture pages, summaries and quizzes then use what was said in class, with citations to the time in the lecture.
 
 - **No new sign-in.** TutorAI Local opens Panopto the way Moodle does: through the course's Panopto activity (an LTI launch), using the Moodle connection the student already has.
 - **Only transcripts.** It reads the list of recordings and their caption files. It never downloads video or audio, and never changes anything in Panopto or Moodle.

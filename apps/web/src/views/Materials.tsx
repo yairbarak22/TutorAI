@@ -149,8 +149,8 @@ export function Materials({ courseId }: { courseId: number }) {
       {ready > 0 && (
         <Alert kind="success">
           {t(ready === 1 ? "קובץ אחד מוכן. אפשר לעבור ל" : `${ready} קבצים מוכנים. אפשר לעבור ל`, `${ready} ${ready === 1 ? "file" : "files"} ready. You can go to the `)}
-          <a className="font-semibold underline" href={href.course(courseId, "concepts")}>
-            {t("מפת המושגים", "concept map")}
+          <a className="font-semibold underline" href={href.course(courseId, "weeks")}>
+            {t("נושאים לפי הרצאה", "topics by lecture")}
           </a>
           {t(", ל", ", the ")}
           <a className="font-semibold underline" href={href.course(courseId, "studio")}>

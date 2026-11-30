@@ -167,6 +167,52 @@ export const SolutionCheck = z.object({
 });
 export type SolutionCheck = z.infer<typeof SolutionCheck>;
 
+/**
+ * The detailed page of one lecture ("Topics by lecture", docs/rfc-weekly-topics.md §5), written
+ * from all of that lecture's files. Not a tool output: the app generates and stores it per lecture.
+ */
+export const WeekOverview = z.object({
+  title: z.string().describe("The lecture's topic in up to 8 words, without 'Lecture N'"),
+  tldr: z.string().describe("2-3 sentences: what this lecture is about and why it matters in the course"),
+  steps: z
+    .array(
+      z.object({
+        title: z.string(),
+        markdown: z.string().describe("One paragraph explaining this part plainly. Math in $...$ (KaTeX)."),
+        citations: Citations,
+      }),
+    )
+    .describe("3-6 parts of the lecture, in the order they were taught"),
+  emphasized: z
+    .array(z.object({ point: z.string(), citations: Citations }))
+    .describe("What the lecturer stressed in class (examples, exam hints, common mistakes), from the recording only. [] when there is no recording."),
+  practiced: z
+    .array(z.object({ point: z.string(), citations: Citations }))
+    .describe("Kinds of exercises and methods practised in the tutorial, without solutions. [] when there is no tutorial."),
+  formulas: z
+    .array(z.object({ name: z.string(), latex: z.string().describe("The formula in LaTeX, without $"), meaning: z.string(), citations: Citations }))
+    .describe("Key formulas or theorems. [] when there are none."),
+  self_check: z.array(z.string()).describe("2-3 understanding questions, without answers"),
+  missing: z.string().describe("What material this lecture lacks (e.g. 'no recording'), or \"\""),
+});
+export type WeekOverview = z.infer<typeof WeekOverview>;
+
+/** Which lecture each Panopto recording belongs to, judged from its content (docs/rfc-weekly-topics.md §4). */
+export const RecordingMatch = z.object({
+  matches: z.array(
+    z.object({
+      id: z.string().describe('The recording id exactly as given, e.g. "R12"'),
+      lecture: z.number().int().describe("The lecture number it belongs to, or -1 if none fits"),
+      confidence: z.enum(["high", "medium", "low"]),
+      reason: z.string().describe("One short sentence: what in the transcript points to this lecture"),
+      new_topic_at: z
+        .string()
+        .describe('When the recording opens by finishing the previous lecture\'s topic: the time heading where this lecture\'s topic starts (e.g. "00:14:00"), else ""'),
+    }),
+  ),
+});
+export type RecordingMatch = z.infer<typeof RecordingMatch>;
+
 export const ARTIFACT_SCHEMAS = {
   markdown_doc: MarkdownDoc,
   solution_check: SolutionCheck,
