@@ -180,7 +180,7 @@ function SourceRow({ s }: { s: Source }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="truncate text-[14px] font-medium" dir="auto">
+          <span className="min-w-0 break-words text-[14px] font-medium" dir="auto">
             {s.name}
           </span>
           <Badge color={st.color}>{st.label}</Badge>

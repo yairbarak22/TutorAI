@@ -156,11 +156,11 @@ export function Select({
             openMenu();
           }
         }}
-        className={`group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white text-start transition ${
+        className={`select-trigger group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white text-start transition ${
           open ? "border-black/30 ring-4 ring-black/[0.05]" : "border-black/10 hover:border-black/20"
         } focus:outline-none focus-visible:border-black/30 focus-visible:ring-4 focus-visible:ring-black/[0.05] ${sizes[size]} ${className}`}
       >
-        <span className={`truncate ${selected ? "text-ink" : "text-slate-400"}`}>{selected?.label ?? placeholder ?? t("בחירה…", "Select…")}</span>
+        <span className={`min-w-0 break-words ${selected ? "text-ink" : "text-slate-400"}`}>{selected?.label ?? placeholder ?? t("בחירה…", "Select…")}</span>
         <ChevronDown size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
@@ -223,7 +223,7 @@ export function Select({
                   >
                     <span className="min-w-0 flex-1">
                       <Highlight text={o.label} query={query} />
-                      {o.hint && <span className="block truncate text-xs text-muted">{o.hint}</span>}
+                      {o.hint && <span className="block text-xs text-muted">{o.hint}</span>}
                     </span>
                     {isSel && <Check size={15} className="shrink-0" />}
                   </div>
@@ -239,11 +239,11 @@ export function Select({
 
 function Highlight({ text, query }: { text: string; query: string }): ReactNode {
   const q = query.trim();
-  if (!q) return <span className="block truncate">{text}</span>;
+  if (!q) return <span className="block break-words">{text}</span>;
   const i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return <span className="block truncate">{text}</span>;
+  if (i < 0) return <span className="block break-words">{text}</span>;
   return (
-    <span className="block truncate">
+    <span className="block break-words">
       {text.slice(0, i)}
       <mark className="rounded-sm bg-amber-100 text-inherit">{text.slice(i, i + q.length)}</mark>
       {text.slice(i + q.length)}

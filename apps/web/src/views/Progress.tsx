@@ -95,7 +95,7 @@ export function ProgressView({ courseId }: { courseId: number }) {
             const color = level === "strong" ? "bg-emerald-500" : level === "progress" ? "bg-amber-400" : level === "weak" ? "bg-red-400" : "bg-slate-300";
             return (
               <div key={c.name} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3" data-testid="mastery-row">
-                <a className="truncate text-sm font-medium hover:underline" href={href.course(courseId, "studio", `quiz?concept=${encodeURIComponent(c.name)}`)}>
+                <a className="break-words text-sm font-medium hover:underline" href={href.course(courseId, "studio", `quiz?concept=${encodeURIComponent(c.name)}`)}>
                   {c.name}
                 </a>
                 <ProgressBar value={c.attempts ? c.mastery : 0.02} color={color} />

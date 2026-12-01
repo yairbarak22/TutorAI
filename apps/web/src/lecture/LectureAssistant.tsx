@@ -28,6 +28,8 @@ import { CitationChips } from "../ui/Citations.tsx";
 import { Thinking } from "../ui/LongTask.tsx";
 import { MermaidView } from "../ui/Visuals.tsx";
 import { t } from "../i18n.tsx";
+import { useChatModel } from "../ui/ChatModelSelect.tsx";
+import type { ChatModelOption } from "../engine.ts";
 import { anchorFromPart, anchorFromSelection, anchorWhere, findAnchorRange } from "./anchor.ts";
 
 /**
@@ -87,6 +89,7 @@ export function LectureAssistantProvider({
   const [reused, setReused] = useState<{ action: Action; anchor: LectureAnchor | null } | null>(null);
   const [mode, setMode] = useState("direct");
   const [deep, setDeep] = useState(false);
+  const [model, setModel, models] = useChatModel();
   const [menu, setMenu] = useState<{ anchor: LectureAnchor; x: number; y: number; below: boolean } | null>(null);
   const [tipSeen, setTipSeen] = useState(readTip);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -169,7 +172,8 @@ export function LectureAssistantProvider({
             message,
             thread: base,
             mode,
-            deep,
+            deep: model === "auto" && deep,
+            model,
             onDelta: (d) => setStreaming((s) => (s ?? "") + d),
           });
           userTurn.meta = { ...userTurn.meta, context };
@@ -201,7 +205,7 @@ export function LectureAssistantProvider({
         setProgress(null);
       }
     },
-    [busy, turns, threadId, engine, courseId, n, mode, deep, persist, lectureTitle],
+    [busy, turns, threadId, engine, courseId, n, mode, deep, model, persist, lectureTitle],
   );
 
   const ask = useCallback(
@@ -263,16 +267,23 @@ export function LectureAssistantProvider({
       if (window.getSelection()?.isCollapsed) setMenu(null);
     };
     const hide = () => setMenu(null);
+    // The menu follows the marked text while the page scrolls (once per frame).
+    let frame = 0;
+    const follow = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(show);
+    };
     document.addEventListener("pointerup", onUp);
     document.addEventListener("keyup", onKey);
     document.addEventListener("selectionchange", onSel);
-    window.addEventListener("scroll", hide, { passive: true });
+    window.addEventListener("scroll", follow, { passive: true });
     window.addEventListener("resize", hide);
     return () => {
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("keyup", onKey);
       document.removeEventListener("selectionchange", onSel);
-      window.removeEventListener("scroll", hide);
+      window.removeEventListener("scroll", follow);
+      cancelAnimationFrame(frame);
       window.removeEventListener("resize", hide);
     };
   }, [n]);
@@ -385,7 +396,7 @@ export function LectureAssistantProvider({
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-semibold leading-tight">{t("עוזר ההרצאה", "Lecture assistant")}</div>
-              <div className="truncate text-[11.5px] text-muted">{lectureTitle}</div>
+              <div className="break-words text-[11.5px] leading-snug text-muted">{lectureTitle}</div>
             </div>
             <IconBtn label={view === "history" ? t("חזרה לשיחה", "Back to the conversation") : t("שאלות קודמות בהרצאה", "Earlier questions on this lecture")} onClick={() => setView(view === "history" ? "chat" : "history")} active={view === "history"}>
               <History size={16} />
@@ -440,6 +451,9 @@ export function LectureAssistantProvider({
                   onMode={setMode}
                   deep={deep}
                   onDeep={setDeep}
+                  model={model}
+                  onModel={setModel}
+                  models={models}
                 />
               </div>
             </>
@@ -615,7 +629,7 @@ function ScopeChip({ anchor, onClear }: { anchor: LectureAnchor; onClear: () => 
       <TextQuote size={14} className="mt-0.5 shrink-0 text-amber-700" />
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-medium text-amber-800">{anchorWhere(anchor, t)}</div>
-        <div className="line-clamp-2 text-[12.5px] leading-5 text-ink-2" dir="auto">
+        <div className="max-h-24 overflow-y-auto text-[12.5px] leading-5 text-ink-2" dir="auto">
           <QuoteText text={anchor.quote} />
         </div>
       </div>
@@ -797,7 +811,7 @@ function UserTurn({ turn }: { turn: Turn }) {
       <div className="max-w-[88%] rounded-2xl rounded-ee-md bg-black/[0.05] px-3.5 py-2">
         {a && (
           <div className="mb-1 border-s-2 border-amber-400 ps-2 text-[11.5px] leading-5 text-muted" dir="auto">
-            <QuoteText text={a.quote} className="line-clamp-2" />
+            <QuoteText text={a.quote} />
           </div>
         )}
         <p className="text-[13.5px] whitespace-pre-wrap text-ink" dir="auto">
@@ -864,11 +878,11 @@ function ThreadList({ threads, current, onOpen }: { threads: LectureThread[]; cu
               className={`block w-full cursor-pointer rounded-xl px-3 py-2.5 text-start hover:bg-hover ${th.id === current ? "bg-hover" : ""}`}
             >
               {th.anchor && (
-                <span className="mb-0.5 line-clamp-1 border-s-2 border-amber-400 ps-2 text-[11.5px] text-muted" dir="auto">
+                <span className="mb-0.5 block border-s-2 border-amber-400 ps-2 text-[11.5px] text-muted" dir="auto">
                   <QuoteText text={th.anchor.quote} />
                 </span>
               )}
-              <span className="line-clamp-2 text-[13px] text-ink" dir="auto">
+              <span className="block text-[13px] text-ink" dir="auto">
                 {first?.content}
               </span>
               <span className="text-[11px] text-muted">
@@ -891,6 +905,9 @@ function Composer({
   onMode,
   deep,
   onDeep,
+  model,
+  onModel,
+  models,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   busy: boolean;
@@ -900,6 +917,9 @@ function Composer({
   onMode: (m: string) => void;
   deep: boolean;
   onDeep: (d: boolean) => void;
+  model: string;
+  onModel: (id: string) => void;
+  models: ChatModelOption[];
 }) {
   const [value, setValue] = useState("");
   const send = () => {
@@ -920,7 +940,8 @@ function Composer({
           ref={inputRef}
           rows={1}
           value={value}
-          dir="auto"
+          // Empty: follow the page (the placeholder sits on the reading side); typed text picks its own direction.
+          dir={value.trim() ? "auto" : undefined}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -942,7 +963,7 @@ function Composer({
           <ArrowUp size={16} />
         </button>
       </div>
-      <div className="mt-1.5 flex items-center gap-3 px-1 text-[11.5px] text-muted">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11.5px] text-muted">
         <label className="inline-flex items-center gap-1">
           {t("סגנון:", "Style:")}
           <select value={mode} onChange={(e) => onMode(e.target.value)} className="cursor-pointer rounded bg-transparent font-medium text-ink-2 outline-none hover:text-ink">
@@ -951,10 +972,30 @@ function Composer({
             <option value="simple">{t("בפשטות", "Simply")}</option>
           </select>
         </label>
-        <label className="inline-flex cursor-pointer items-center gap-1" title={t("מודל חזק יותר, תשובה ארוכה יותר ויקרה יותר", "A stronger model: longer, costlier answers")}>
-          <input type="checkbox" checked={deep} onChange={(e) => onDeep(e.target.checked)} className="accent-ink" />
-          {t("תשובה מעמיקה", "Deep answer")}
-        </label>
+        {models.length > 1 && (
+          <label className="inline-flex items-center gap-1">
+            {t("מודל:", "Model:")}
+            <select
+              value={model}
+              onChange={(e) => onModel(e.target.value)}
+              aria-label={t("מודל", "Model")}
+              className="max-w-full cursor-pointer rounded bg-transparent font-medium text-ink-2 outline-none hover:text-ink"
+            >
+              {models.map((o) => (
+                <option key={o.id} value={o.id} title={o.hint}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {/* "Deep" switches to the smart tier, so it only applies to the automatic setup. */}
+        {model === "auto" && (
+          <label className="inline-flex cursor-pointer items-center gap-1" title={t("מודל חזק יותר, תשובה ארוכה יותר ויקרה יותר", "A stronger model: longer, costlier answers")}>
+            <input type="checkbox" checked={deep} onChange={(e) => onDeep(e.target.checked)} className="accent-ink" />
+            {t("תשובה מעמיקה", "Deep answer")}
+          </label>
+        )}
         <span className="ms-auto hidden lg:inline">{t("Enter לשליחה", "Enter to send")}</span>
       </div>
     </div>

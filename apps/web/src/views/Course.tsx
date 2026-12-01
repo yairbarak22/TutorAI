@@ -35,7 +35,7 @@ export function CourseView({ id, tab, sub }: { id: number; tab: string; sub?: st
       <div className="flex flex-wrap items-center gap-3">
         <CourseMark id={id} name={course.name} size="md" />
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[24px] font-semibold leading-tight tracking-tight">{course.name}</h1>
+          <h1 className="break-words text-[24px] font-semibold leading-tight tracking-tight">{course.name}</h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-muted">
             <span>{sectionLabel(tab)}</span>
             {d !== null && d >= 0 && (

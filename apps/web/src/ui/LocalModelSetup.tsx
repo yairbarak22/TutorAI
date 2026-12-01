@@ -343,7 +343,7 @@ function Cmd({ children }: { children: string }) {
   const [done, setDone] = useState(false);
   return (
     <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-white px-1.5 py-0.5 align-middle ring-1 ring-black/[0.08]" dir="ltr">
-      <code className="truncate font-mono text-[12px]">{children}</code>
+      <code className="min-w-0 break-all font-mono text-[12px]">{children}</code>
       <button
         type="button"
         aria-label={t("העתקה", "Copy")}
