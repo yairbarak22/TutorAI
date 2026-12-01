@@ -6,3 +6,4 @@ Prefer the npm scripts in the root `package.json` (`typecheck`, `test`, `eval`, 
 - `npm run screenshots` (scripts/readme-screenshots.mjs): regenerate README screenshots from a running `npm run preview` in demo mode.
 - `scripts/agent/e2e-alt-port.sh` — run the E2E suite on port 4191 (or `PORT=…`) when 4173 is taken, served at `http://[::1]:PORT`; filters build noise.
 - `scripts/agent/local-check.sh` — TutorAI Local: server unit tests, binary build, E2E against the binary (quiet output; `PROJECTS=` to pick browsers).
+- Demo-mode UI check without touching real data: add a `.claude/launch.json` entry running `npm run dev -w @tutorai/web -- --port 4173 --strictPort` (4173 counts as plain web, separate browser storage); if it shows an old build, unregister its service worker once.

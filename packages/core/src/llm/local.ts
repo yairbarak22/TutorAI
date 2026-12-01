@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ChatTurn, LLMApi, LLMCallOptions, LLMLimits, Tier } from "@tutorai/sdk";
-import { t } from "@tutorai/sdk";
+import { contextText, t } from "@tutorai/sdk";
 import { LLMError, type UsageEvent } from "./anthropic.ts";
 
 /**
@@ -56,7 +56,8 @@ export class LocalLLM implements LLMApi {
   }
 
   private messages(opts: LLMCallOptions, history: ChatTurn[] = [], extraSystem = "") {
-    const system = [opts.system, opts.context ? `Relevant course material:\n\n${opts.context}` : "", extraSystem].filter(Boolean).join("\n\n");
+    const material = contextText(opts);
+    const system = [opts.system, material ? (opts.blocks?.length ? material : `Relevant course material:\n\n${material}`) : "", extraSystem].filter(Boolean).join("\n\n");
     const images = opts.images ?? [];
     const user =
       this.cfg.flavor === "ollama"

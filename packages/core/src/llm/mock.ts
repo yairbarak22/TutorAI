@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { ChatTurn, LLMApi, LLMCallOptions } from "@tutorai/sdk";
+import { contextText, type ChatTurn, type LLMApi, type LLMCallOptions } from "@tutorai/sdk";
 
 /**
  * Deterministic LLM used for:
@@ -20,7 +20,7 @@ export class MockLLM implements LLMApi {
   ) {}
 
   private ids(opts: LLMCallOptions): string[] {
-    const src = `${opts.context ?? ""}\n${opts.prompt}`;
+    const src = `${contextText(opts) ?? ""}\n${opts.prompt}`;
     return [...new Set([...src.matchAll(/id="(S\d+)"/g)].map((m) => m[1]))];
   }
 
@@ -43,7 +43,7 @@ export class MockLLM implements LLMApi {
   }
 
   async object<S extends z.ZodType>(schema: S, opts: LLMCallOptions): Promise<z.infer<S>> {
-    this.calls.push({ tag: opts.tag, prompt: opts.prompt, context: opts.context });
+    this.calls.push({ tag: opts.tag, prompt: opts.prompt, context: contextText(opts) });
     const ids = this.ids(opts);
     const recordings = [...new Set([...`${opts.context ?? ""}`.matchAll(/<recording id="(R\d+)"/g)].map((m) => m[1]))];
     const out = this.remap(this.find(opts.tag), ids, recordings);
@@ -62,7 +62,7 @@ export class MockLLM implements LLMApi {
   }
 
   async stream(opts: LLMCallOptions & { history?: ChatTurn[] }, onDelta: (t: string) => void): Promise<string> {
-    this.calls.push({ tag: opts.tag, prompt: opts.prompt, context: opts.context });
+    this.calls.push({ tag: opts.tag, prompt: opts.prompt, context: contextText(opts) });
     const raw = this.find(opts.tag);
     const text = this.remap(typeof raw === "string" ? raw : JSON.stringify(raw), this.ids(opts));
     const chunks = text.match(/[\s\S]{1,24}/g) ?? [];

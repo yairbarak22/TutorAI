@@ -19,6 +19,10 @@ import {
   recordAttempt,
   reviewCard,
   runTool,
+  buildLectureFocus,
+  FOCUS_BUDGET,
+  planLectures,
+  type TurnMeta,
   safeFileName,
   seedCourse,
   sha256Hex,
@@ -35,7 +39,7 @@ import {
   type RunResult,
   type Source,
 } from "@tutorai/core";
-import { getLanguage, onLanguageChange, t, type ArtifactPayload, type ChatTurn, type LLMApi, type LoadedTool, type SolutionCheck } from "@tutorai/sdk";
+import { getLanguage, onLanguageChange, t, type ArtifactPayload, type ChatFocus, type ChatReply, type ChatTurn, type LectureAnchor, type LLMApi, type LoadedTool, type SolutionCheck } from "@tutorai/sdk";
 import { sympyVerifier } from "./platform/sympy.ts";
 import { demoCourse, demoFixtures, getTool, tools } from "@tutorai/plugins";
 import { DB_FILE, LEGACY_DB_FILE, Persistence, exportBackup, type DataRoot } from "./platform/storage.ts";
@@ -408,6 +412,85 @@ export class Engine {
     return res.reply;
   }
 
+  /* ---------------- lecture assistant (docs/rfc-lecture-assistant.md) ---------------- */
+
+  /** Files of lecture n that a tool may read (the same ones the lecture page uses). */
+  lectureSourceIds(courseId: number, n: number): number[] {
+    const l = planLectures(this.store, courseId).lectures.find((x) => x.n === n);
+    return l ? l.files.filter((f) => f.source.status === "ready").map((f) => f.source.id) : [];
+  }
+
+  /** Reuse key of a preset answer: same lecture version, same action, same marked text (§6.6). */
+  answerKey(courseId: number, n: number, action: ChatFocus["action"], anchor: LectureAnchor | null): string | null {
+    if (action === "ask") return null;
+    const l = planLectures(this.store, courseId).lectures.find((x) => x.n === n);
+    if (!l) return null;
+    const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+    return `${n}|${l.hash}|${action}|${getLanguage()}|${hash32(norm(anchor ? `${anchor.part}:${anchor.index ?? ""}:${anchor.quote}` : "lecture"))}`;
+  }
+
+  /**
+   * One question to the lecture assistant. `thread` holds the turns so far (with their meta);
+   * only the last 6 are sent, as plain text, and earlier excerpts are never re-sent (§6.3).
+   */
+  async askLecture(args: {
+    courseId: number;
+    n: number;
+    anchor: LectureAnchor | null;
+    action: ChatFocus["action"];
+    message: string;
+    thread: { role: "user" | "assistant"; content: string; meta?: TurnMeta }[];
+    mode: string;
+    deep?: boolean;
+    onDelta: (t: string) => void;
+  }): Promise<{ reply: ChatReply; context: string[] }> {
+    const { courseId, n, anchor, action, message, thread, mode, deep, onDelta } = args;
+    const tier = deep ? "smart" : "fast";
+    const limit = this.llm.limitsFor?.(tier)?.contextChars;
+    const focus = buildLectureFocus(this.store, courseId, n, {
+      anchor,
+      question: message,
+      action,
+      deep,
+      budgetChars: limit ? Math.min(FOCUS_BUDGET, Math.max(1500, limit - 6000)) : FOCUS_BUDGET,
+    });
+    const history: ChatTurn[] = thread.slice(-6).map((m) => ({
+      role: m.role,
+      content: m.role === "user" && m.meta?.anchor ? `[About the marked part: "${m.meta.anchor.quote.slice(0, 200)}"] ${m.content}` : m.content,
+    }));
+    // A history must start with a user turn.
+    while (history.length && history[0].role !== "user") history.shift();
+    const res = await runTool(getTool("tutor"), {
+      store: this.store,
+      llm: this.llm,
+      courseId,
+      params: { mode },
+      chat: { history, message, onDelta, focus },
+    });
+    if (res.kind !== "chat") throw new Error("unexpected");
+    const allowed = new Set(focus.excerpts.sections.map((s) => s.id).concat([...focus.card.matchAll(/\bS\d+\b/g)].map((m) => m[0])));
+    return { reply: { ...res.reply, citations: res.reply.citations.filter((c) => allowed.has(c)) }, context: focus.excerpts.sections.map((s) => s.id) };
+  }
+
+  /** Runs a tool on the marked part of lecture n: its files, its sources first, the marked text as the topic (§5.4). */
+  async runFocused(toolId: string, courseId: number, n: number, anchor: LectureAnchor | null, params: Record<string, string | number>, onProgress?: (pct: number, msg: string) => void, onOutput?: (chars: number) => void) {
+    const source = this.lectureSourceIds(courseId, n).join(",");
+    const quote = anchor ? [anchor.quote, ...(anchor.tex ?? [])].join(" ").slice(0, 400) : "";
+    return this.run(
+      toolId,
+      courseId,
+      {
+        ...(source ? { source } : {}),
+        ...(anchor?.citations.length ? { focus_sections: anchor.citations.join(",") } : {}),
+        ...(quote ? { focus_quote: quote } : {}),
+        focus_lecture: n,
+        ...params,
+      },
+      onProgress,
+      onOutput,
+    );
+  }
+
   async repairArtifact(artifactId: number, error: string, onOutput?: (chars: number) => void) {
     const a = this.store.artifact(artifactId);
     if (!a) return;
@@ -501,6 +584,16 @@ export class Engine {
 
 /* ---------------- React binding ---------------- */
 let current: Engine | null = null;
+/** Small stable string hash (FNV-1a), for reuse keys. */
+function hash32(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
 export const setEngine = (e: Engine) => {
   current = e;
   // Dev-only handle for debugging and seeding test data from the console.

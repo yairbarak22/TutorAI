@@ -18,3 +18,4 @@ export * from "./learner/weeks.ts";
 export * from "./runtime.ts";
 export * from "./plugin-loader.ts";
 export * from "./seed.ts";
+export * from "./learner/focus.ts";

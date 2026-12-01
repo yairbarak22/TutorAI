@@ -23,6 +23,7 @@ import { Select } from "../ui/Select.tsx";
 import { LEVEL_STYLE, masteryLabel } from "../ui/mastery.tsx";
 import { expectedChars, expectedSeconds, recordRun } from "../platform/timing.ts";
 import { t } from "../i18n.tsx";
+import { AskPartButton, LectureAssistantProvider } from "../lecture/LectureAssistant.tsx";
 
 /**
  * Topics by lecture (docs/rfc-weekly-topics.md): one card per lecture, and a detailed page per
@@ -315,6 +316,12 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
   };
 
   return (
+    <LectureAssistantProvider
+      courseId={courseId}
+      n={n}
+      lectureTitle={`${lectureLabel(n)} · ${o?.title || lecture.title || ""}`}
+      concepts={lecture.concepts.map((c) => ({ name: c.name, nameEn: c.name_en }))}
+    >
     <div className="space-y-5" data-testid="lecture-page">
       <nav className="flex flex-wrap items-center gap-2 text-[13px]">
         <a href={href.course(courseId, "weeks")} className="inline-flex items-center gap-1 text-muted hover:text-ink">
@@ -337,7 +344,11 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
       <header>
         <div className="text-sm font-medium text-muted">{lectureLabel(n)}</div>
         <h2 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-tight">{o?.title || lecture.title || lectureLabel(n)}</h2>
-        {o?.tldr && <p className="mt-2 max-w-3xl text-[15px] leading-7 text-ink-2">{o.tldr}</p>}
+        {o?.tldr && (
+          <p className="mt-2 max-w-3xl text-[15px] leading-7 text-ink-2" data-part="tldr" data-label={o.title}>
+            {o.tldr}
+          </p>
+        )}
       </header>
 
       <Card className="p-4">
@@ -391,27 +402,37 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
           <Section title={t("מה למדנו, שלב אחרי שלב", "What we learned, step by step")}>
             <ol className="space-y-4">
               {o.steps.map((s, i) => (
-                <li key={i} className="flex gap-3">
+                <li key={i} className="askable flex gap-3" data-part="step" data-index={i} data-label={s.title} data-cites={s.citations.join(",")}>
                   <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/[0.05] text-xs font-semibold text-ink-2">{i + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <h4 className="text-[14px] font-semibold">{s.title}</h4>
-                    <Markdown text={s.markdown} className="mt-1 text-[14px] leading-7 text-ink-2" />
+                    <div className="flex items-start gap-1">
+                      <h4 className="text-[14px] font-semibold">{s.title}</h4>
+                      <AskPartButton label={t(`לשאול על שלב ${i + 1}`, `Ask about step ${i + 1}`)} />
+                    </div>
+                    <div data-part-body>
+                      <Markdown text={s.markdown} className="mt-1 text-[14px] leading-7 text-ink-2" />
+                    </div>
                     <Sources ids={s.citations} />
                   </div>
                 </li>
               ))}
             </ol>
           </Section>
-          {o.emphasized.length > 0 && <Points title={t("מה המרצה הדגיש בכיתה", "What the lecturer stressed in class")} items={o.emphasized} />}
-          {o.practiced.length > 0 && <Points title={t("מה תרגלנו בתרגול", "What the tutorial practised")} items={o.practiced} />}
+          {o.emphasized.length > 0 && <Points part="emphasized" title={t("מה המרצה הדגיש בכיתה", "What the lecturer stressed in class")} items={o.emphasized} />}
+          {o.practiced.length > 0 && <Points part="practiced" title={t("מה תרגלנו בתרגול", "What the tutorial practised")} items={o.practiced} />}
           {o.formulas.length > 0 && (
             <Section title={t("נוסחאות ומשפטים", "Formulas and theorems")}>
               <ul className="space-y-3">
                 {o.formulas.map((f, i) => (
-                  <li key={i}>
-                    <div className="text-[13px] font-semibold">{f.name}</div>
-                    <Markdown text={`$$${f.latex}$$`} />
-                    <p className="text-[13px] leading-6 text-ink-2">{f.meaning}</p>
+                  <li key={i} className="askable" data-part="formula" data-index={i} data-label={f.name} data-cites={f.citations.join(",")}>
+                    <div className="flex items-start gap-1">
+                      <div className="text-[13px] font-semibold">{f.name}</div>
+                      <AskPartButton label={t("לשאול על הנוסחה", "Ask about this formula")} />
+                    </div>
+                    <div data-part-body>
+                      <Markdown text={`$$${f.latex}$$`} />
+                      <p className="text-[13px] leading-6 text-ink-2">{f.meaning}</p>
+                    </div>
                     <Sources ids={f.citations} />
                   </li>
                 ))}
@@ -463,6 +484,7 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
         </div>
       </Section>
     </div>
+    </LectureAssistantProvider>
   );
 }
 
@@ -470,7 +492,7 @@ function LecturePage({ courseId, n }: { courseId: number; n: number }) {
 function Sources({ ids }: { ids: string[] }) {
   if (!ids.length) return null;
   return (
-    <details className="group mt-1.5" data-testid="lecture-sources">
+    <details className="group mt-1.5" data-testid="lecture-sources" data-no-quote>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-xs text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
         <Paperclip size={11} />
         {ids.length === 1 ? t("מקור אחד", "1 source") : t(`${ids.length} מקורות`, `${ids.length} sources`)}
@@ -490,14 +512,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Points({ title, items }: { title: string; items: { point: string; citations: string[] }[] }) {
+function Points({ title, items, part }: { title: string; items: { point: string; citations: string[] }[]; part: "emphasized" | "practiced" }) {
   return (
     <Section title={title}>
       <ul className="space-y-2.5">
         {items.map((p, i) => (
-          <li key={i} className="text-[14px] leading-6 text-ink-2">
-            <Markdown text={p.point} />
-            <Sources ids={p.citations} />
+          <li key={i} className="askable flex items-start gap-1 text-[14px] leading-6 text-ink-2" data-part={part} data-index={i} data-cites={p.citations.join(",")}>
+            <div className="min-w-0 flex-1" data-part-body>
+              <Markdown text={p.point} />
+              <Sources ids={p.citations} />
+            </div>
+            <AskPartButton />
           </li>
         ))}
       </ul>
@@ -508,7 +533,7 @@ function Points({ title, items }: { title: string; items: { point: string; citat
 function ConceptRow({ courseId, c, level }: { courseId: number; c: Concept; level: MasteryLevel }) {
   const open = (tool: string) => go(href.course(courseId, "studio", `${tool}?concept=${encodeURIComponent(c.name)}`));
   return (
-    <li className="py-3 first:pt-0 last:pb-0" data-testid="lecture-concept">
+    <li className="askable py-3 first:pt-0 last:pb-0" data-testid="lecture-concept" data-part="concept" data-label={c.name} data-concept={c.name} data-cites={c.section_ids.join(",")}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-[14px] font-semibold">{c.name}</span>
         {c.name_en && (
@@ -516,11 +541,14 @@ function ConceptRow({ courseId, c, level }: { courseId: number; c: Concept; leve
             {c.name_en}
           </span>
         )}
-        <span className="ms-auto">
+        <span className="ms-auto flex items-center gap-1" data-no-quote>
           <ConceptChip name={masteryLabel(level)} level={level} />
+          <AskPartButton label={t(`לשאול על ${c.name}`, `Ask about ${c.name}`)} />
         </span>
       </div>
-      <p className="mt-1 text-[13px] leading-6 text-ink-2">{c.definition}</p>
+      <p className="mt-1 text-[13px] leading-6 text-ink-2" data-part-body>
+        {c.definition}
+      </p>
       <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
         <button type="button" onClick={() => open("quiz")} className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-black/10 bg-white px-2.5 py-0.5 hover:bg-hover">
           <ListChecks size={12} /> {t("תרגול", "Practice")}

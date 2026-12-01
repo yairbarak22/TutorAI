@@ -92,6 +92,48 @@ test("topics by lecture, tools, quiz → mastery, flashcards → review, tutor w
   await expect(sources.getByTestId("cite-chip").first()).toBeVisible();
   await expect(lecturePage.getByTestId("lecture-concept").filter({ hasText: "נוסחת בייס" })).toBeVisible();
   await expect(lecturePage.getByRole("link", { name: /הרצאה 1/ }).first()).toBeVisible(); // builds on lecture 1
+
+  // Lecture assistant: mark words in a step → a menu over them → a short answer about exactly that.
+  const markInStep = (words: string) =>
+    page.evaluate((w) => {
+      const body = document.querySelector('[data-part="step"][data-index="0"] [data-part-body]')!;
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+        const i = n.data.indexOf(w);
+        if (i < 0) continue;
+        const r = document.createRange();
+        r.setStart(n, i);
+        r.setEnd(n, i + w.length);
+        getSelection()!.removeAllRanges();
+        getSelection()!.addRange(r);
+        n.parentElement!.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }));
+        return true;
+      }
+      return false;
+    }, words);
+  expect(await markInStep("מרחב המדגם")).toBe(true);
+  const menu = page.getByTestId("selection-menu");
+  await menu.getByRole("menuitem", { name: "הסבר" }).click();
+  const assistant = page.getByTestId("lecture-assistant");
+  await expect(assistant.getByTestId("scope-chip")).toContainText("מרחב המדגם");
+  await expect(assistant.getByTestId("scope-chip")).toContainText("שלב 1");
+  await expect(assistant.getByTestId("assistant-answer")).toContainText("עדכון של הסתברות", { timeout: 15_000 });
+  await expect(assistant.getByTestId("assistant-answer").getByTestId("cite-chip").first()).toBeVisible();
+  // A visual explanation of the same part, drawn inside the panel.
+  await assistant.getByRole("button", { name: "תרשים" }).click();
+  await expect(assistant.getByTestId("assistant-artifact").locator("svg").first()).toBeVisible({ timeout: 15_000 });
+  // Asking the same thing again shows the saved answer instead of calling the model.
+  await assistant.getByRole("button", { name: "שיחה חדשה" }).click();
+  expect(await markInStep("מרחב המדגם")).toBe(true);
+  await menu.getByRole("menuitem", { name: "הסבר" }).click();
+  await expect(assistant).toContainText("שאלתם על זה קודם");
+  // A free question about the whole lecture.
+  await assistant.getByRole("button", { name: /כל ההרצאה/ }).click();
+  await assistant.getByRole("textbox").fill("למה צריך הסתברות שלמה לפני בייס?");
+  await assistant.getByRole("textbox").press("Enter");
+  await expect(assistant.getByTestId("assistant-answer").last()).toContainText("שני רעיונות", { timeout: 15_000 });
+  await page.keyboard.press("Escape");
+  await expect(assistant).toBeHidden();
   // Practice goes to the quiz with only this lecture's material.
   await lecturePage.getByRole("button", { name: "חידון על ההרצאה" }).click();
   await expect(page.getByRole("combobox").filter({ hasText: "החומר של ההרצאה" })).toBeVisible();

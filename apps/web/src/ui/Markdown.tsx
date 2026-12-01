@@ -17,7 +17,8 @@ export function renderMarkdown(src: string): string {
   const stash = (html: string) => `@@MATH${math.push(html) - 1}@@`;
   const block = (tex: string) =>
     stash(`<div class="math-box" dir="ltr" data-tex="${encodeURIComponent(tex.trim())}">${safeKatex(tex, true)}</div>`);
-  const inline = (tex: string) => stash(`<span class="math-inline" dir="ltr">${safeKatex(tex, false)}</span>`);
+  const inline = (tex: string) =>
+    stash(`<span class="math-inline" dir="ltr" data-tex="${encodeURIComponent(tex.trim())}">${safeKatex(tex, false)}</span>`);
   let text = src
     .replace(/\$\$([\s\S]+?)\$\$/g, (_m, tex) => block(tex))
     .replace(/\\\[([\s\S]+?)\\\]/g, (_m, tex) => block(tex))

@@ -93,12 +93,22 @@ export interface RetrieveOptions {
   concept?: string;
   sourceIds?: number[];
   budgetChars?: number;
+  /** Section ids ("S12") to rank first, e.g. the sources of a paragraph the student marked. */
+  boost?: string[];
 }
 
 export interface LLMCallOptions {
   system?: string;
   /** Course material (from ctx.retrieve().text). Sent as a cached system block. */
   context?: string;
+  /**
+   * Ordered context blocks, most stable first, sent after `system`. `cache: true` puts a prompt-cache
+   * breakpoint after the block. When set, `context` is ignored. Backends without prompt caching
+   * join the blocks (see `contextText`).
+   */
+  blocks?: { text: string; cache?: boolean }[];
+  /** Cache the conversation so far (a breakpoint on the last history turn). */
+  cacheHistory?: boolean;
   prompt: string;
   tier?: Tier;
   maxTokens?: number;
@@ -107,6 +117,44 @@ export interface LLMCallOptions {
   images?: { mediaType: "image/png" | "image/jpeg"; base64: string }[];
   /** Called while the model writes, with the number of output characters so far (for progress UI). */
   onOutput?: (chars: number) => void;
+}
+
+/** The material part of a request as one string: the blocks joined, else `context`. */
+export function contextText(opts: Pick<LLMCallOptions, "context" | "blocks">): string | undefined {
+  return opts.blocks?.length ? opts.blocks.map((b) => b.text).join("\n\n") : opts.context;
+}
+
+/** Where on a lecture page the student marked text or pressed "?" (docs/rfc-lecture-assistant.md §5.1). */
+export type AnchorPart = "tldr" | "step" | "emphasized" | "practiced" | "formula" | "concept";
+
+export interface LectureAnchor {
+  lecture: number;
+  part: AnchorPart;
+  /** Step / point / formula index on the page. */
+  index?: number;
+  /** Heading of that part (step title, formula name, concept name). */
+  label?: string;
+  /** The marked text (or the whole part when none was marked), at most ~400 characters. */
+  quote: string;
+  /** LaTeX of the formulas inside the marked text. */
+  tex?: string[];
+  /** The section ids the page cites for that part. */
+  citations: string[];
+  /** A lecture concept the marked text names. */
+  concept?: string;
+}
+
+/** Lecture-scoped context for a chat tool (the lecture assistant). */
+export interface ChatFocus {
+  /** Stable description of the lecture (cached). */
+  card: string;
+  /** Material picked for this question (not cached). */
+  excerpts: RetrievedContext;
+  anchor?: LectureAnchor;
+  /** ask: free question · explain / example: preset answers about the anchor. */
+  action: "ask" | "explain" | "example";
+  /** Answer with the smart tier. */
+  deep?: boolean;
 }
 
 export interface ChatTurn {
@@ -159,7 +207,7 @@ export interface ToolContext {
   today: string;
   signal?: AbortSignal;
   /** Present only for output: "chat" tools. */
-  chat?: { history: ChatTurn[]; message: string; onDelta: (text: string) => void };
+  chat?: { history: ChatTurn[]; message: string; onDelta: (text: string) => void; focus?: ChatFocus };
   /** Real symbolic math (SymPy) provided by the platform, when available. */
   math?: MathVerifier;
 }

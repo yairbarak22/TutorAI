@@ -1,6 +1,6 @@
 import initSqlJs from "sql.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { Store, safeFileName } from "@tutorai/core";
+import { SCHEMA_VERSION, Store, safeFileName } from "@tutorai/core";
 import type { MoodleContents, MoodleDownloadEvent, MoodleDownloadRequest } from "@tutorai/local-api";
 import { safeName, type RemoteFile } from "@tutorai/moodle";
 import { dismissNew, errorKindOf, guessKind, importFiles, linkNewCourse, newFiles, refreshCourse, shouldRefresh, type SyncDeps } from "./sync.ts";
@@ -289,6 +289,6 @@ describe("shared rules", () => {
     const reopened = Store.open(SQL, old.export());
     expect(reopened.moodleLinks()).toEqual([]);
     expect(reopened.moodleDeadlines()).toEqual([]);
-    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe("6");
+    expect(reopened.get<{ value: string }>("SELECT value FROM meta WHERE key='schema_version'")!.value).toBe(String(SCHEMA_VERSION));
   });
 });

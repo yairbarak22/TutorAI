@@ -38,7 +38,7 @@ export function retrieve(store: Store, courseId: number, opts: RetrieveOptions =
   const total = candidates.reduce((n, s) => n + s.text.length, 0);
   if (total <= budget) {
     chosen = candidates; // everything fits: long context beats ranking
-  } else if (query) {
+  } else if (query || opts.boost?.length) {
     truncated = true;
     const conceptSections = new Set<number>();
     if (opts.concept) {
@@ -47,6 +47,12 @@ export function retrieve(store: Store, courseId: number, opts: RetrieveOptions =
     }
     const scores = new Map(searchSections(candidates, query, 200).map((r) => [r.id, r.score]));
     conceptSections.forEach((id) => scores.set(id, (scores.get(id) ?? 0) + 100));
+    // Sections the caller already knows are relevant (e.g. the sources of a marked paragraph) go first.
+    const inCandidates = new Set(candidates.map((s) => s.id));
+    for (const k of opts.boost ?? []) {
+      const id = Number(k.slice(1));
+      if (inCandidates.has(id)) scores.set(id, (scores.get(id) ?? 0) + 200);
+    }
     const ranked = candidates.filter((s) => scores.has(s.id)).sort((a, b) => scores.get(b.id)! - scores.get(a.id)!);
     // keep neighbours of hits for continuity
     const keep = new Set<number>();

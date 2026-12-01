@@ -1,5 +1,6 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
+import type { LectureAnchor } from "@tutorai/sdk";
 
 export type Row = Record<string, SqlValue>;
 
@@ -44,6 +45,23 @@ export interface Section {
   text: string;
   /** Seconds into a recording (lecture audio/video); null for documents. */
   t_start: number | null;
+}
+export interface LectureThread {
+  id: number;
+  messages: { role: "user" | "assistant"; content: string; meta?: TurnMeta }[];
+  /** JSON LectureAnchor of the first question, or null for a question about the whole lecture. */
+  anchor: LectureAnchor | null;
+  answerKey: string | null;
+  updatedAt: string;
+}
+/** What a saved turn was about, kept with the thread (not sent to the model). */
+export interface TurnMeta {
+  action?: "ask" | "explain" | "example" | "visual" | "tool";
+  anchor?: LectureAnchor | null;
+  /** Section ids that were sent as excerpts with this question. */
+  context?: string[];
+  /** An artifact created from this turn (visual explanation, quiz…). */
+  artifactId?: number;
 }
 export interface ChatSummary {
   id: number;
@@ -202,6 +220,12 @@ export class Store {
       for (const [c, type] of [["week", "INTEGER"], ["week_by", "TEXT"], ["week_note", "TEXT"]])
         if (!cols.includes(c)) this.db.run(`ALTER TABLE sources ADD COLUMN ${c} ${type}`);
     }
+    if (from < 7) {
+      // v7: lecture assistant threads (chats.scope, anchor, answer_key).
+      const cols = this.all<{ name: string }>("PRAGMA table_info(chats)").map((c) => c.name);
+      for (const c of ["scope", "anchor", "answer_key"]) if (!cols.includes(c)) this.db.run(`ALTER TABLE chats ADD COLUMN ${c} TEXT`);
+    }
+    this.db.run("CREATE INDEX IF NOT EXISTS chats_scope ON chats(course_id, scope)");
     this.db.run("INSERT INTO meta(key,value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", [String(SCHEMA_VERSION)]);
   }
 
@@ -574,7 +598,7 @@ export class Store {
 
   /* -------- chat -------- */
   chat(courseId: number): { id: number; messages: { role: "user" | "assistant"; content: string }[] } {
-    const r = this.get<{ id: number; messages: string }>("SELECT id, messages FROM chats WHERE course_id=? ORDER BY id DESC LIMIT 1", [courseId]);
+    const r = this.get<{ id: number; messages: string }>("SELECT id, messages FROM chats WHERE course_id=? AND scope IS NULL ORDER BY id DESC LIMIT 1", [courseId]);
     if (r) return { id: r.id, messages: JSON.parse(r.messages) };
     const id = this.run("INSERT INTO chats(course_id) VALUES(?)", [courseId]);
     return { id, messages: [] };
@@ -588,7 +612,7 @@ export class Store {
   /** Past tutor conversations of a course, most recent first. Empty ones are skipped. */
   chats(courseId: number): ChatSummary[] {
     return this.all<{ id: number; messages: string; updated_at: string }>(
-      "SELECT id, messages, updated_at FROM chats WHERE course_id=? ORDER BY updated_at DESC, id DESC",
+      "SELECT id, messages, updated_at FROM chats WHERE course_id=? AND scope IS NULL ORDER BY updated_at DESC, id DESC",
       [courseId],
     )
       .map((r) => {
@@ -605,6 +629,36 @@ export class Store {
   /** Starts a conversation with its first messages; returns the new id. */
   createChat(courseId: number, messages: unknown[]): number {
     return this.run("INSERT INTO chats(course_id, messages) VALUES(?, ?)", [courseId, JSON.stringify(messages)]);
+  }
+  /** Lecture assistant threads of lecture n, most recent first. Empty ones are skipped. */
+  lectureThreads(courseId: number, n: number): LectureThread[] {
+    return this.all<{ id: number; messages: string; anchor: string | null; answer_key: string | null; updated_at: string }>(
+      "SELECT id, messages, anchor, answer_key, updated_at FROM chats WHERE course_id=? AND scope=? ORDER BY updated_at DESC, id DESC",
+      [courseId, `lecture:${n}`],
+    )
+      .map((r) => ({
+        id: r.id,
+        messages: JSON.parse(r.messages) as LectureThread["messages"],
+        anchor: r.anchor ? (JSON.parse(r.anchor) as LectureThread["anchor"]) : null,
+        answerKey: r.answer_key,
+        updatedAt: r.updated_at.replace(" ", "T") + "Z",
+      }))
+      .filter((c) => c.messages.length > 0);
+  }
+  /** Starts a lecture assistant thread; returns the new id. */
+  createLectureThread(courseId: number, n: number, anchor: unknown, messages: unknown[], answerKey: string | null): number {
+    return this.run("INSERT INTO chats(course_id, messages, scope, anchor, answer_key) VALUES(?, ?, ?, ?, ?)", [
+      courseId,
+      JSON.stringify(messages),
+      `lecture:${n}`,
+      anchor ? JSON.stringify(anchor) : null,
+      answerKey,
+    ]);
+  }
+  /** A saved preset answer with this reuse key (its thread had no follow-up that changed it). */
+  savedAnswer(courseId: number, answerKey: string): { id: number; messages: LectureThread["messages"] } | undefined {
+    const r = this.get<{ id: number; messages: string }>("SELECT id, messages FROM chats WHERE course_id=? AND answer_key=? ORDER BY id DESC LIMIT 1", [courseId, answerKey]);
+    return r ? { id: r.id, messages: JSON.parse(r.messages) } : undefined;
   }
   deleteChat(id: number) {
     this.run("DELETE FROM chats WHERE id=?", [id]);
