@@ -39,8 +39,9 @@ import {
   type RunResult,
   type Source,
 } from "@tutorai/core";
-import { getLanguage, onLanguageChange, t, type ArtifactPayload, type ChatFocus, type ChatReply, type ChatTurn, type LectureAnchor, type LLMApi, type LoadedTool, type SolutionCheck } from "@tutorai/sdk";
+import { getLanguage, onLanguageChange, t, type ArtifactPayload, type ChatFocus, type ChatReply, type ChatTurn, type LectureAnchor, type LLMApi, type LoadedTool, type SolutionCheck, type Tier } from "@tutorai/sdk";
 import { sympyVerifier } from "./platform/sympy.ts";
+import { CLAUDE_MODELS } from "./platform/models.ts";
 import { demoCourse, demoFixtures, getTool, tools } from "@tutorai/plugins";
 import { DB_FILE, LEGACY_DB_FILE, Persistence, exportBackup, type DataRoot } from "./platform/storage.ts";
 import { isPlanProvider, secrets } from "./platform/secrets.ts";
@@ -159,6 +160,48 @@ export class Engine {
     this.provider = llm ? which : "demo";
     this.llm = llm ?? new MockLLM(demoFixtures(getLanguage()), { delayMs: 900 });
     this.bump();
+  }
+
+  /**
+   * Models the student can pick in a chat (the tutor and the lecture assistant), from what is
+   * already connected: Claude models with an API key, the local models, and a Claude or ChatGPT
+   * plan in use. "auto" keeps the configured setup (fast and smart tiers).
+   */
+  chatModelOptions(): ChatModelOption[] {
+    const auto: ChatModelOption = { id: "auto", label: t("אוטומטי (מומלץ)", "Automatic (recommended)"), hint: t("לפי ההגדרות", "As set up in Settings") };
+    if (this.demo) return [auto];
+    const out = [auto];
+    if (secrets.getApiKey())
+      for (const m of CLAUDE_MODELS) out.push({ id: `claude:${m.id}`, label: m.name, hint: `${t("מפתח API", "API key")} · ${m.apiHint()}` });
+    const local = secrets.getLocal();
+    for (const name of new Set([local?.smart, local?.fast].filter((x): x is string => !!x)))
+      out.push({ id: `local:${name}`, label: name, hint: t("מודל מקומי · חינם", "Local model · free") });
+    if (localServer()) {
+      const provider = secrets.getProvider();
+      const plans = new Set<"claude-code" | "chatgpt">();
+      if (isPlanProvider(provider)) plans.add(provider);
+      if (provider === "hybrid" && secrets.getHybridSmart() !== "claude") plans.add(secrets.getHybridSmart() as "claude-code" | "chatgpt");
+      for (const p of plans) {
+        const name = p === "chatgpt" ? "ChatGPT" : t("Claude (מנוי)", "Claude (plan)");
+        out.push({ id: `plan:${p}:smart`, label: `${name} · ${t("חכם", "smart")}`, hint: t("המודל החזק במנוי", "Your plan's stronger model") });
+        out.push({ id: `plan:${p}:fast`, label: `${name} · ${t("מהיר", "fast")}`, hint: t("המודל המהיר במנוי", "Your plan's faster model") });
+      }
+    }
+    return out;
+  }
+
+  /** The LLM for a chat model choice; unknown or "auto" → the configured one. */
+  chatLLM(id: string | undefined): LLMApi {
+    if (!id || id === "auto" || this.demo || !this.chatModelOptions().some((o) => o.id === id)) return this.llm;
+    const usage = (u: UsageEvent) => this.store.addUsage(u);
+    const [kind, a, b] = id.split(":");
+    if (kind === "claude") return new AnthropicLLM(secrets.getApiKey()!, { fast: a, smart: a }, usage);
+    if (kind === "local") {
+      const name = id.slice("local:".length);
+      return new LocalLLM({ ...secrets.getLocal()!, fast: name, smart: name }, usage, localServer() ? localApi.proxyFetch : undefined);
+    }
+    if (kind === "plan") return pinTier(new ServerLLM(a as "claude-code" | "chatgpt", usage), b as Tier);
+    return this.llm;
   }
 
   /** Who is writing, for progress labels ("Claude is writing…" / "The local model is writing…"). */
@@ -400,10 +443,10 @@ export class Engine {
     return i < 0 ? -1 : i + 1;
   }
 
-  async chat(courseId: number, message: string, history: ChatTurn[], mode: string, onDelta: (t: string) => void) {
+  async chat(courseId: number, message: string, history: ChatTurn[], mode: string, onDelta: (t: string) => void, model?: string) {
     const res = await runTool(getTool("tutor"), {
       store: this.store,
-      llm: this.llm,
+      llm: this.chatLLM(model),
       courseId,
       params: { mode },
       chat: { history, message, onDelta },
@@ -442,11 +485,14 @@ export class Engine {
     thread: { role: "user" | "assistant"; content: string; meta?: TurnMeta }[];
     mode: string;
     deep?: boolean;
+    /** A chat model choice (chatModelOptions); default: the configured setup. */
+    model?: string;
     onDelta: (t: string) => void;
   }): Promise<{ reply: ChatReply; context: string[] }> {
     const { courseId, n, anchor, action, message, thread, mode, deep, onDelta } = args;
     const tier = deep ? "smart" : "fast";
-    const limit = this.llm.limitsFor?.(tier)?.contextChars;
+    const llm = this.chatLLM(args.model);
+    const limit = llm.limitsFor?.(tier)?.contextChars;
     const focus = buildLectureFocus(this.store, courseId, n, {
       anchor,
       question: message,
@@ -462,7 +508,7 @@ export class Engine {
     while (history.length && history[0].role !== "user") history.shift();
     const res = await runTool(getTool("tutor"), {
       store: this.store,
-      llm: this.llm,
+      llm,
       courseId,
       params: { mode },
       chat: { history, message, onDelta, focus },
@@ -584,6 +630,22 @@ export class Engine {
 
 /* ---------------- React binding ---------------- */
 let current: Engine | null = null;
+export interface ChatModelOption {
+  id: string;
+  label: string;
+  hint?: string;
+}
+
+/** Serves every call from one tier of a backend (a plan's "smart" or "fast" model). */
+function pinTier(llm: LLMApi, tier: Tier): LLMApi {
+  return {
+    limitsFor: llm.limitsFor ? () => llm.limitsFor!(tier) : undefined,
+    object: (schema, opts) => llm.object(schema, { ...opts, tier }),
+    text: (opts) => llm.text({ ...opts, tier }),
+    stream: (opts, onDelta) => llm.stream({ ...opts, tier }, onDelta),
+  };
+}
+
 /** Small stable string hash (FNV-1a), for reuse keys. */
 function hash32(s: string): string {
   let h = 0x811c9dc5;

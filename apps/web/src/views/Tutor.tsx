@@ -9,6 +9,7 @@ import { Markdown } from "../ui/Markdown.tsx";
 import { CitationChips } from "../ui/Citations.tsx";
 import { Thinking } from "../ui/LongTask.tsx";
 import { Select } from "../ui/Select.tsx";
+import { ChatModelSelect, useChatModel } from "../ui/ChatModelSelect.tsx";
 import { t, toolText } from "../i18n.tsx";
 
 const modeInput = () => getTool("tutor").manifest.inputs.find((i) => i.name === "mode");
@@ -30,6 +31,7 @@ export function Tutor({ courseId }: { courseId: number }) {
   const [input, setInput] = useState("");
   const modes = modeInput()?.options ?? [];
   const [mode, setMode] = useState<string>(() => String(modeInput()?.default ?? modes[0] ?? ""));
+  const [model, setModel, models] = useChatModel();
   const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -73,7 +75,7 @@ export function Tutor({ courseId }: { courseId: number }) {
     setStreaming("");
     requestAnimationFrame(() => follow(true));
     try {
-      const reply = await engine.chat(courseId, text, history, mode, (d) => setStreaming((s) => (s ?? "") + d));
+      const reply = await engine.chat(courseId, text, history, mode, (d) => setStreaming((s) => (s ?? "") + d), model);
       const done = [...next, { role: "assistant" as const, content: reply.text }];
       setMessages(done);
       if (chatId === null) setChatId(engine.store.createChat(courseId, done));
@@ -118,6 +120,7 @@ export function Tutor({ courseId }: { courseId: number }) {
       mode={mode}
       onMode={setMode}
       modes={modes}
+      model={<ChatModelSelect value={model} onChange={setModel} options={models} />}
     />
   );
   const historyList = <ChatHistory chats={chats} current={chatId} disabled={busy} onOpen={open} onDelete={remove} />;
@@ -337,6 +340,7 @@ function Composer({
   mode,
   onMode,
   modes,
+  model,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -346,6 +350,8 @@ function Composer({
   mode: string;
   onMode: (m: string) => void;
   modes: string[];
+  /** The model picker (absent when there is nothing to choose). */
+  model?: React.ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const manifest = getTool("tutor").manifest;
@@ -377,7 +383,8 @@ function Composer({
       <textarea
         ref={ref}
         rows={1}
-        dir="auto"
+        // Empty: follow the page (the placeholder sits on the reading side); typed text picks its own direction.
+        dir={value.trim() ? "auto" : undefined}
         className="block max-h-[220px] w-full resize-none bg-transparent px-3 py-2 text-[15px] leading-6 placeholder:text-slate-400"
         style={{ outline: "none" }}
         placeholder={t("שאלו כל דבר על החומר…", "Ask anything about the material…")}
@@ -392,7 +399,8 @@ function Composer({
         aria-label={t("הודעה למורה הפרטי", "Message to the tutor")}
       />
       <div className="flex items-center justify-between gap-2 ps-1">
-        <div className="w-48">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="min-w-0">
           <Select
             size="sm"
             aria-label={t("מצב המורה", "Tutor mode")}
@@ -401,6 +409,8 @@ function Composer({
             options={modes.map((m) => ({ value: m, label: toolText(manifest).option("mode", m) }))}
             className="border-transparent bg-transparent hover:bg-hover"
           />
+        </div>
+        {model && <div className="min-w-0">{model}</div>}
         </div>
         <button
           type="submit"
@@ -464,7 +474,7 @@ function ChatHistory({
                     disabled={disabled}
                     aria-current={c.id === current ? "true" : undefined}
                     title={c.title}
-                    className={`block w-full cursor-pointer truncate rounded-lg py-2 ps-2.5 pe-9 text-start text-[13.5px] text-ink-2 transition hover:bg-hover disabled:cursor-not-allowed ${
+                    className={`block w-full cursor-pointer break-words rounded-lg py-2 ps-2.5 pe-9 text-start text-[13.5px] text-ink-2 transition hover:bg-hover disabled:cursor-not-allowed ${
                       c.id === current ? "bg-hover font-medium text-ink" : ""
                     }`}
                   >

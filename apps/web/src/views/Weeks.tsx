@@ -141,7 +141,7 @@ function LectureCard({ courseId, lecture: l, level, arrange, maxN }: { courseId:
       <a href={href.course(courseId, "weeks", l.n)} className="group block rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ink">
         <div className="text-xs font-medium text-muted">{lectureLabel(l.n)}</div>
         <h3 className="mt-0.5 text-[15px] font-semibold leading-6 text-ink group-hover:underline">{title}</h3>
-        {line && <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-ink-2">{line}</p>}
+        {line && <p className="mt-1 text-[13px] leading-5 text-ink-2">{line}</p>}
       </a>
       {shown.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -164,7 +164,7 @@ function ConceptChip({ name, level }: { name: string; level: MasteryLevel }) {
   return (
     <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ${LEVEL_STYLE[level].chip}`} title={masteryLabel(level)}>
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${LEVEL_STYLE[level].dot}`} />
-      <span className="truncate">{name}</span>
+      <span className="break-words">{name}</span>
     </span>
   );
 }
@@ -212,7 +212,7 @@ function FileRow({ f, arrange, maxN }: { f: LectureFile; arrange: boolean; maxN:
       <span className="text-muted" title={kind.label} aria-label={kind.label}>
         {kind.icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-ink-2" title={[f.source.name, byText(f), f.reason].filter(Boolean).join("\n")}>
+      <span className="min-w-0 flex-1 break-words text-ink-2" title={[f.source.name, byText(f), f.reason].filter(Boolean).join("\n")}>
         {name}
         {date && <span className="text-muted"> · {date}</span>}
       </span>

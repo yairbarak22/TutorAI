@@ -93,7 +93,7 @@ export function Studio({ courseId, preselect }: { courseId: number; preselect?: 
                         {toolText(x.manifest).name}
                         {x.manifest.kind === "declarative" && <Badge>{t("ללא קוד", "No code")}</Badge>}
                       </span>
-                      <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-muted">{toolText(x.manifest).description}</span>
+                      <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{toolText(x.manifest).description}</span>
                     </span>
                   </a>
                 ))}

@@ -119,10 +119,10 @@ export function CitationChips({ ids }: { ids: string[] }) {
             type="button"
             onClick={() => open(k)}
             data-testid="cite-chip"
-            className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[12px] text-ink-2 transition hover:border-black/20 hover:bg-hover"
+            className="inline-flex max-w-full items-center gap-1 rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-start text-[12px] text-ink-2 transition hover:border-black/20 hover:bg-hover"
             title={src ? `${src.name} · ${s!.anchor}` : k}
           >
-            <Paperclip size={11} className="text-muted" /> {src ? `${shortName(src.name)} · ${s!.anchor}` : k}
+            <Paperclip size={11} className="shrink-0 text-muted" /> <span className="min-w-0 break-words">{src ? `${shortName(src.name)} · ${s!.anchor}` : k}</span>
           </button>
         );
       })}
@@ -132,5 +132,5 @@ export function CitationChips({ ids }: { ids: string[] }) {
 
 const shortName = (n: string) => {
   const base = n.replace(/\.[^.]+$/, "");
-  return base.length > 26 ? base.slice(0, 24) + "…" : base;
+  return base;
 };

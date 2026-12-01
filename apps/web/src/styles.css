@@ -192,3 +192,5 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 /* The composer box shows focus itself (focus-within border). */
 .la-input:focus-visible { outline: none; }
 .lecture-askable { padding-bottom: 4.5rem; }
+/* Select shows focus with its own border and ring. */
+.select-trigger:focus-visible { outline: none; }

@@ -83,7 +83,7 @@ function NavItem({
   const inner = (
     <>
       <span className={`grid w-4 shrink-0 place-items-center ${active ? "text-ink" : "text-muted group-hover:text-ink"}`}>{icon}</span>
-      <span className="min-w-0 flex-1 truncate text-start">{children}</span>
+      <span className="min-w-0 flex-1 break-words text-start">{children}</span>
       {badge}
     </>
   );
@@ -161,7 +161,7 @@ function CourseSwitcher({ currentId, onNavigate, onNewCourse }: { currentId: num
         aria-label={t("בחירת קורס", "Choose course")}
       >
         {current ? <CourseMark id={current.id} name={current.name} /> : <span className="grid h-5 w-5 place-items-center rounded-md bg-black/[0.06] text-muted"><BookOpen size={12} /></span>}
-        <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{current?.name ?? t("בחרו קורס", "Choose a course")}</span>
+        <span className="min-w-0 flex-1 break-words text-[13.5px] font-medium leading-snug">{current?.name ?? t("בחרו קורס", "Choose a course")}</span>
         <ChevronsUpDown size={14} className="text-muted" />
       </button>
       {open && (
@@ -176,7 +176,7 @@ function CourseSwitcher({ currentId, onNavigate, onNewCourse }: { currentId: num
               className="flex h-9 items-center gap-2.5 rounded-lg px-2 text-[13.5px] hover:bg-black/[0.04]"
             >
               <CourseMark id={c.id} name={c.name} />
-              <span className="min-w-0 flex-1 truncate">{c.name}</span>
+              <span className="min-w-0 flex-1 break-words leading-snug">{c.name}</span>
               {c.id === currentId && <Check size={14} />}
             </a>
           ))}
@@ -335,7 +335,7 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
             <span className="tile-grad-4 h-9 w-9 shrink-0 rounded-full" />
             <span className="min-w-0">
               <span className="block text-[13px] font-semibold">{t("מצב הדגמה", "Demo mode")}</span>
-              <span className="block truncate text-[12px] text-muted">{t("הוסיפו מפתח API", "Add an API key")}</span>
+              <span className="block text-[12px] text-muted">{t("הוסיפו מפתח API", "Add an API key")}</span>
             </span>
           </a>
         )}
@@ -345,7 +345,7 @@ function Sidebar({ onNavigate, onNewCourse }: { onNavigate: () => void; onNewCou
         <LocalStatus />
         <div className="flex items-center gap-2 px-2.5 pt-1 text-[12px] text-muted" title={engine.root.files.label}>
           {p.lastError ? <CloudAlert size={14} className="text-red-500" /> : <Cloud size={14} />}
-          <span className="truncate">
+          <span className="min-w-0 break-words">
             {engine.root.mode === "folder" ? t("תיקייה מקומית", "Local folder") : t("בתוך הדפדפן", "In the browser")} ·{" "}
             {p.lastError ? <span className="text-red-600">{t("שמירה נכשלה", "Save failed")}</span> : p.lastSaved ? t("נשמר", "Saved") : t("מוכן", "Ready")}
           </span>
@@ -412,7 +412,7 @@ function GlobalSearch() {
         <div className="absolute inset-x-0 top-10 z-50 rounded-xl border border-black/10 bg-white p-1 shadow-xl">
           {results.map((r) => (
             <a key={r.to + r.label} href={r.to} onClick={() => setQ("")} className="flex h-9 items-center justify-between rounded-lg px-2.5 text-[13px] hover:bg-black/[0.04]">
-              <span className="truncate">{r.label}</span>
+              <span className="min-w-0 break-words">{r.label}</span>
               <span className="text-[11px] text-muted">{r.hint}</span>
             </a>
           ))}
@@ -534,14 +534,14 @@ export function Crumbs({ items }: { items: { label: string; href?: string }[] })
   return (
     <>
       {items.map((it, i) => (
-        <span key={i} className="flex min-w-0 items-center gap-1.5">
-          {i > 0 && <ChevronForward size={13} className="text-slate-400" />}
+        <span key={i} className={`min-w-0 items-center gap-1.5 ${i < items.length - 1 ? "hidden md:flex" : "flex"}`}>
+          {i > 0 && <ChevronForward size={13} className="hidden shrink-0 text-slate-400 md:block" />}
           {it.href && i < items.length - 1 ? (
-            <a href={it.href} className="truncate hover:text-ink">
+            <a href={it.href} className="whitespace-nowrap hover:text-ink">
               {it.label}
             </a>
           ) : (
-            <span className={`truncate ${i === items.length - 1 ? "font-medium text-ink" : ""}`}>{it.label}</span>
+            <span className={`break-words leading-tight ${i === items.length - 1 ? "font-medium text-ink" : "whitespace-nowrap"}`}>{it.label}</span>
           )}
         </span>
       ))}

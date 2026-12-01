@@ -188,7 +188,7 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 text-sm">
           <span className="flex items-center gap-2 font-medium">
-            <GraduationCap size={16} /> Moodle · <span dir="auto" className="truncate">{link.remote_name}</span>
+            <GraduationCap size={16} /> Moodle · <span dir="auto" className="min-w-0 break-words">{link.remote_name}</span>
           </span>
           <span className="text-xs text-muted">
             {link.last_sync ? t(`נבדק לאחרונה ${fmtDate(link.last_sync)} ${fmtTime(new Date(link.last_sync))}`, `Last checked ${fmtDate(link.last_sync)} ${fmtTime(new Date(link.last_sync))}`) : t("עוד לא נבדק", "Not checked yet")}
@@ -300,8 +300,8 @@ export function MoodleStrip({ courseId }: { courseId: number }) {
                       <label className={`flex min-w-0 flex-1 items-center gap-3 ${can && !importing ? "cursor-pointer" : ""}`}>
                         <input type="checkbox" aria-label={isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename} checked={selected.has(r.id) && can} disabled={!can || importing} onChange={() => toggle(r.id)} />
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm" dir="auto">{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</div>
-                          <div className="truncate text-xs text-muted" dir="auto">
+                          <div className="break-words text-sm" dir="auto">{isRecording(r) ? r.filename.replace(/\.md$/, "") : r.filename}</div>
+                          <div className="break-words text-xs text-muted" dir="auto">
                             {isRecording(r) ? recordingLine(r) : `${r.activity} · ${mb(r.size)}`}
                             {r.state === "failed" && r.error ? ` · ${moodleProblem(r.error)}` : ""}
                           </div>

@@ -58,12 +58,12 @@ function DeadlineRow({ v, courseName }: { v: DeadlineView; courseName?: string }
     <li className="flex items-start gap-2.5 py-2.5" data-testid="deadline-row">
       <ModuleIcon module={v.row.module} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium" dir="auto">
+        <div className="break-words text-sm font-medium" dir="auto">
           {v.row.name}
         </div>
         <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">
           {courseName && (
-            <a className="truncate hover:underline" dir="auto" href={href.course(v.row.course_id)}>
+            <a className="break-words hover:underline" dir="auto" href={href.course(v.row.course_id)}>
               {courseName}
             </a>
           )}

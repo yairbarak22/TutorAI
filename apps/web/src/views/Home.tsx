@@ -88,7 +88,7 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
           />
           <div className="mt-2 flex items-center gap-2">
             <span className="tile-grad-5 h-7 w-7 shrink-0 rounded-full shadow-[inset_0_-6px_10px_rgba(0,0,0,0.12)]" />
-            {course && <span className="min-w-0 truncate rounded-lg bg-black/[0.05] px-2 text-[12px] font-medium leading-6 text-ink-2">{course.name}</span>}
+            {course && <span className="min-w-0 break-words rounded-lg bg-black/[0.05] px-2 text-[12px] font-medium leading-6 text-ink-2">{course.name}</span>}
             <button type="submit" className="ms-auto grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-white disabled:bg-slate-300" disabled={!q.trim()} aria-label={t("שליחה", "Send")}>
               <ArrowUp size={18} />
             </button>
@@ -162,7 +162,7 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
                     </span>
                   </span>
                   <span className="min-w-0 flex-1 pt-0.5">
-                    <span className="block truncate text-[15px] font-medium" dir="auto">{c.name}</span>
+                    <span className="block break-words text-[15px] font-medium leading-snug" dir="auto">{c.name}</span>
                     <span className="block text-[12.5px] text-muted">
                       {t(`${sources.length === 1 ? "קובץ אחד" : `${sources.length} קבצים`} · ${concepts === 1 ? "מושג אחד" : `${concepts} מושגים`}`, `${sources.length} ${sources.length === 1 ? "file" : "files"} · ${concepts} ${concepts === 1 ? "concept" : "concepts"}`)}
                     </span>

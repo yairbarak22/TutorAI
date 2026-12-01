@@ -33,7 +33,7 @@ export function FolderChooser({ open, onClose, onChosen }: { open: boolean; onCl
                 <Back size={16} />
               </button>
             )}
-            <span className="truncate font-mono text-[12.5px]">{dir.path}</span>
+            <span className="min-w-0 break-all font-mono text-[12.5px]">{dir.path}</span>
           </div>
           <ul className="mt-2 max-h-64 overflow-auto rounded-lg border border-black/10">
             {dir.dirs.length === 0 && <li className="px-3 py-2 text-[13px] text-muted">{t("אין תיקיות כאן", "No folders here")}</li>}

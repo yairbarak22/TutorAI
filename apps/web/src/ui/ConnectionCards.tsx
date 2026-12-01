@@ -57,7 +57,7 @@ function CopyLine({ text }: { text: string }) {
   const [done, setDone] = useState(false);
   return (
     <div className="mt-2 flex items-center gap-2 rounded-lg border border-black/10 bg-white px-3 py-2 font-mono text-[12.5px]" dir="ltr">
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span className="min-w-0 flex-1 break-words">{text}</span>
       <button
         type="button"
         className="cursor-pointer text-muted hover:text-ink"
