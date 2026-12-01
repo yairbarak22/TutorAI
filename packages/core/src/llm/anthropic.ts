@@ -55,6 +55,12 @@ export class AnthropicLLM implements LLMApi {
 
   private system(opts: LLMCallOptions): BetaTextBlockParam[] {
     const blocks: BetaTextBlockParam[] = [];
+    if (opts.blocks?.length) {
+      // Layered context: the system prompt is cached with the first cached block after it.
+      if (opts.system) blocks.push({ type: "text", text: opts.system });
+      for (const b of opts.blocks) if (b.text) blocks.push({ type: "text", text: b.text, ...(b.cache ? { cache_control: { type: "ephemeral" as const } } : {}) });
+      return blocks;
+    }
     if (opts.system) blocks.push({ type: "text", text: opts.system });
     if (opts.context)
       blocks.push({
@@ -76,8 +82,13 @@ export class AnthropicLLM implements LLMApi {
 
   private common(opts: LLMCallOptions, history: ChatTurn[] = []) {
     const model = this.model(opts.tier);
+    const last = history.length - 1;
     const messages: BetaMessageParam[] = [
-      ...history.map((t) => ({ role: t.role, content: t.content })),
+      ...history.map((t, i): BetaMessageParam =>
+        opts.cacheHistory && i === last
+          ? { role: t.role, content: [{ type: "text", text: t.content, cache_control: { type: "ephemeral" } }] }
+          : { role: t.role, content: t.content },
+      ),
       { role: "user", content: this.userContent(opts) },
     ];
     return {

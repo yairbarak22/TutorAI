@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -105,7 +105,10 @@ CREATE TABLE IF NOT EXISTS chats (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   messages TEXT NOT NULL DEFAULT '[]',
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  scope TEXT,                                       -- v7: NULL = course tutor · "lecture:<n>" = lecture assistant
+  anchor TEXT,                                      -- v7: JSON LectureAnchor of the thread's first question
+  answer_key TEXT                                   -- v7: reuse key of a preset answer (docs/rfc-lecture-assistant.md §6.6)
 );
 
 -- Every wrong answer worth coming back to, with a diagnosis and a retry schedule.

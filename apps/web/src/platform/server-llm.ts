@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LLMError, type UsageEvent } from "@tutorai/core";
 import type { LocalProvider, LLMEvent, LLMRequest } from "@tutorai/local-api";
-import { t, type ChatTurn, type LLMApi, type LLMCallOptions } from "@tutorai/sdk";
+import { contextText, t, type ChatTurn, type LLMApi, type LLMCallOptions } from "@tutorai/sdk";
 import { localApi } from "./local-server.ts";
 
 /**
@@ -58,7 +58,7 @@ export class ServerLLM implements LLMApi {
       provider: this.provider,
       tier: opts.tier ?? "smart",
       system: opts.system,
-      context: opts.context,
+      context: contextText(opts),
       prompt: opts.prompt,
       images: opts.images,
       maxTokens: opts.maxTokens,
