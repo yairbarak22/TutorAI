@@ -311,7 +311,11 @@ function UploadCourse({ onBack, onDone }: { onBack: () => void; onDone: () => vo
   const [problems, setProblems] = useState<{ courseId: number; list: string[] } | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
-  const add = (list: FileList | File[]) => setFiles((f) => [...f, ...[...list].filter((n) => !f.some((o) => o.name === n.name && o.size === n.size))]);
+  // Copy the list now: a FileList is live, and the input is cleared right after this call.
+  const add = (list: FileList | File[]) => {
+    const picked = [...list];
+    setFiles((f) => [...f, ...picked.filter((n) => !f.some((o) => o.name === n.name && o.size === n.size))]);
+  };
 
   const create = async () => {
     if (!name.trim()) return;
