@@ -16,7 +16,7 @@ TutorAI is open source: https://github.com/yairbarak22/TutorAI. The app is at ht
 
 ## Part 1: explain TutorAI
 
-Give the student a short, friendly explanation (about 10–15 lines, not a wall of text). Cover these points in your own words:
+Give the student a short, friendly explanation (about 15–20 lines, not a wall of text). Lead with why it's better than a regular chatbot: **always include the comparison table below** (you may shorten or translate it). Then cover the other points in your own words:
 
 **What it is.** A free, open-source study companion for university students. You put in a course's slides, tutorials and lecture recordings, and it turns them into a personal tutor that knows the course, explains each lecture, tracks what you already know, and helps you learn instead of handing you answers. Hebrew and English.
 
@@ -37,7 +37,7 @@ Give the student a short, friendly explanation (about 10–15 lines, not a wall 
 - **Topics by lecture.** One card per lecture: what it covered, its key concepts (colored by how well you know them), and its slides, tutorial and recording. Each lecture has a full page explaining it from all of that lecture's material.
 - **Lecture assistant.** On a lecture page, ask about the lecture, or mark a sentence, term or formula and ask "explain", "give an example" or "why is it true?". You can also ask for a diagram or an interactive explainer of what you marked, or send it straight to a quiz or flashcards.
 - **Private tutor.** A chat with a tutor that knows your course. By default it guides you with questions instead of giving the answer, and cites the material.
-- **Daily session.** One button and about 20 minutes: flashcards that are due, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
+- **Daily session.** One button and a few minutes: flashcards that are due, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
 - **Tools:** summary, quiz, flashcards with spaced repetition, a practice exam built from your sample exams (graded by a rubric), *Check my solution* (photograph or type your own solution and get the first mistake and hints, never the full answer), interactive 3D explainers, diagrams, a study plan up to the exam date, worked examples for quantitative courses, and IRAC case analysis for law.
 - **Progress and mistakes.** See your mastery per concept, days to the exam, today's plan, and a notebook of open and fixed mistakes.
 - **Moodle (with TutorAI on your computer).** Import a course's files from Moodle with one sign-in, import lecture transcripts from Panopto (what was said in class, with times), and see upcoming deadlines and open assignments on the home screen. TutorAI only reads from Moodle; it never submits anything. Today this works for Reichman University.
@@ -53,11 +53,11 @@ Give the student a short, friendly explanation (about 10–15 lines, not a wall 
 
 **Privacy.** There is no TutorAI server and no tracking. Course files, progress and the database stay on the student's computer. Calls go straight to the AI they chose.
 
-Then continue to part 2.
+**Your first reply ends here:** the explanation, then the part 2 questions. Don't give any install commands or setup steps in your first reply, even though the student asked you to install. You need their answers first.
 
 ## Part 2: plan the setup 🛑
 
-Ask these questions together, in one short message:
+Ask these questions together, at the end of your first reply:
 
 1. **What do you study?** (So you can suggest the right tools at the end.)
 2. **Which AI account do you have?** Claude Pro/Max, ChatGPT Plus/Pro, a Claude API key, none (then: a free local model, or just try demo mode).
@@ -105,31 +105,33 @@ If the install failed, read its message to the student in plain words. A dropped
 
 ### Step 2: first launch in the app
 
-On the installed path, TutorAI opened in the browser. On the website path, have the student open https://yairbarak22.github.io/TutorAI/ (Chrome or Edge recommended).
+On the installed path, TutorAI opened in the browser. On the website path, have the student open https://yairbarak22.github.io/TutorAI/ (Chrome or Edge recommended). If TutorAI is already installed on the computer, the website offers **Open TutorAI on this computer**; use that.
 
-- **Website path only:** the app asks where to keep data. In Chrome or Edge, recommend **a folder on the computer** (the student picks or creates one, for example `Documents/TutorAI`). Otherwise the data stays in browser storage, and they should back it up from Settings now and then.
+The app walks through a few short steps (**Let's get started**):
+
+- **Website path only:** it asks where to keep data. In Chrome or Edge, recommend **In a folder on your computer** (for example `Documents/TutorAI`). Otherwise the data stays inside the browser, and they should back it up from Settings now and then.
 - **Installed path:** data is saved automatically in `Documents/TutorAI`.
 
-The app then asks **"Which AI account do you have?"**. Continue to step 3.
+Then it asks **"How do you want to connect the AI?"** and shows every option as a card. Continue to step 3.
 
 ### Step 3: connect the AI
 
-Guide the student to pick their option in that dropdown (later it's in **Settings**). Only follow the part that applies.
+Guide the student to the card for their option; its setup opens right there. (Later, the same choice is in **Settings**, under "Which AI account do you have?".) On the installed path, a plan they're already signed in to is marked **Already signed in** and preselected. Only follow the part that applies.
 
 **Claude plan (Pro / Max)** (installed path):
-1. Choose **Claude plan** and press **Connect my Claude plan**.
+1. Pick the **Claude plan** card and press **Connect my Claude plan**.
 2. If Claude Code isn't installed, the button runs Anthropic's official installer. On Windows, Claude Code first needs Git for Windows; the app links to it.
 3. Anthropic's sign-in page opens in the browser. The student signs in there themselves. The TutorAI page updates by itself.
 4. Mention: use of Claude Code is subject to Anthropic's terms (the app links to them).
 
 If you are Claude Code, Claude Code is already on this computer, so usually it only needs the sign-in. If no sign-in page opened, the app shows a command to run in Terminal; run it, then press the button again.
 
-**ChatGPT plan (Plus / Pro)** (installed path): choose **ChatGPT plan** and press **Continue with ChatGPT**. OpenAI's sign-in page opens; the student signs in there.
+**ChatGPT plan (Plus / Pro)** (installed path): pick the **ChatGPT plan** card and press **Continue with ChatGPT**. OpenAI's sign-in page opens; the student signs in there.
 
-**Claude API key:** choose **Claude API key**. The student creates a key at https://console.anthropic.com/settings/keys and pastes it **into the app**, not into this chat. It's stored only in their browser.
+**Claude API key:** pick the **Claude API key** card. The student creates a key at https://console.anthropic.com/settings/keys and pastes it **into the app**, not into this chat. It's stored only in their browser.
 
 **Free model on this computer:**
-1. Choose **Free model on this computer** and press **Connect the model on this computer**. It finds Ollama or LM Studio and picks models.
+1. Pick the **Free model on this computer** card and press **Connect the model on this computer**. It finds Ollama or LM Studio and picks models.
 2. If it finds nothing, set up Ollama yourself (with the student's OK):
    - Check the OS and the RAM.
    - If Ollama isn't installed, install it from https://ollama.com/download and make sure it's running.
@@ -138,28 +140,23 @@ If you are Claude Code, Claude Code is already on this computer, so usually it o
    - Press **Connect the model on this computer** again.
 3. Tell the student honestly: free models are slower and weaker, especially in Hebrew. **Hybrid** (local model plus a Claude API key) is a good middle ground.
 
-**Demo mode:** choose **Just try it**. Answers are prerecorded and not based on their material. They can connect a real AI any time in Settings.
+**Demo mode:** pick **Just try it**. Answers are prerecorded and not based on their material. They can connect a real AI any time in Settings.
 
-### Step 4: connect Moodle (optional)
+### Step 4: the first course
 
-Only on the installed path, only if their institution is supported (today: Reichman University). If their institution isn't supported yet, say so and skip to step 5 (they can upload files by hand). They can ask for their institution on the issues page.
+After a real AI is connected, the app asks **"Where is your course material?"**. Help the student choose:
 
-1. On the home screen press **Import from Moodle** and pick the institution.
-2. Press **Sign in to Moodle**. The institution's normal sign-in page opens; the student signs in as usual.
-3. Back in TutorAI: on a Mac, the browser asks whether to open TutorAI; allow it. Otherwise the Moodle page shows one link in a box: right-click it, **Copy Link Address**, and paste it into TutorAI.
-4. Pick the courses. Each course shows its files, already ticked, and its Panopto lecture recordings (their transcripts are imported, not the video). Untick what isn't needed and press **Import**.
+**Import from Moodle** (fastest; installed path only, and only if their institution is supported, today Reichman University; if it isn't, say so and use upload instead, and they can ask for their institution on the issues page):
+1. Pick the institution and press **Sign in to Moodle**. The institution's normal sign-in page opens; the student signs in as usual.
+2. Back in TutorAI: on a Mac, the browser asks whether to open TutorAI; allow it. Otherwise the Moodle page shows one link in a box: right-click it, **Copy Link Address**, and paste it into TutorAI.
+3. **"Which course do we start with?"**: this semester's course is preselected. Press **Import the course with all its files**. Files and Panopto lecture transcripts (not the video) are imported in the background, so they can go on to the app meanwhile.
+4. More courses: **Import from Moodle** on the home screen later. Deadlines and open assignments appear on the home screen and in each course.
 
-Deadlines and open assignments then appear on the home screen and in each course.
+**Upload files from your computer:** give the course a name and, if known, the exam date (used for the study plan and the countdown), drop in the files (PDF, PowerPoint, Word, text or Markdown; many at once is fine), and press **Create the course**. Files with the lecture number in the name (like "Lecture 3") are grouped by lecture automatically, and sample exams are recognized by name.
 
-### Step 5: the first course
+**Skip, I'll add courses later** is fine too. Courses are added later from the home screen (**New course** or **Import from Moodle**).
 
-If they imported from Moodle, the course exists already. Otherwise:
-
-1. Press **New course**, give it a name and, if known, the exam date (used for the study plan and the countdown).
-2. In **Materials**, drag in the course files: PDF, PowerPoint (.pptx), Word (.docx), text or Markdown. Lecture and tutorial files with the number in the name (like "Lecture 3") are grouped by lecture automatically.
-3. Wait for the analysis to finish.
-
-Not ready to add real material? Suggest one of the sample courses on the home screen (Probability or Contract law).
+In demo mode, or if they're not ready to add real material, suggest one of the sample courses on the home screen (Probability or Contract law).
 
 Then suggest **one or two things to try first that match what they study**, for example:
 - Any course: open **Topics by lecture**, open a lecture and mark something you don't understand to ask the lecture assistant; or start the **Daily session**.
