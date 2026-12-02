@@ -433,7 +433,7 @@ export function Shell({ children, crumbs, onNewCourse }: { children: ReactNode; 
     kvSet("tutorai.sidebar", collapsed ? "open" : "collapsed");
     setCollapsed(!collapsed);
   };
-  const topBtn = "hidden h-7 items-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 text-[12.5px] font-medium text-ink-2 hover:bg-hover sm:inline-flex";
+  const topBtn = "hidden h-7 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-black/10 bg-white px-2.5 text-[12.5px] font-medium text-ink-2 hover:bg-hover sm:inline-flex";
   return (
     <div className="min-h-screen bg-canvas">
       {/* Sidebar: fixed on desktop, drawer on mobile. */}
@@ -534,14 +534,14 @@ export function Crumbs({ items }: { items: { label: string; href?: string }[] })
   return (
     <>
       {items.map((it, i) => (
-        <span key={i} className={`min-w-0 items-center gap-1.5 ${i < items.length - 1 ? "hidden md:flex" : "flex"}`}>
+        <span key={i} className={`items-center gap-1.5 ${i === items.length - 1 ? "flex min-w-0 md:shrink-0" : i === 0 && items.length > 2 ? "hidden shrink-0 md:flex" : "hidden min-w-0 md:flex"}`}>
           {i > 0 && <ChevronForward size={13} className="hidden shrink-0 text-slate-400 md:block" />}
           {it.href && i < items.length - 1 ? (
-            <a href={it.href} className="whitespace-nowrap hover:text-ink">
+            <a href={it.href} className="truncate whitespace-nowrap hover:text-ink" title={it.label}>
               {it.label}
             </a>
           ) : (
-            <span className={`break-words leading-tight ${i === items.length - 1 ? "font-medium text-ink" : "whitespace-nowrap"}`}>{it.label}</span>
+            <span className={`truncate whitespace-nowrap ${i === items.length - 1 ? "font-medium text-ink" : ""}`} title={it.label}>{it.label}</span>
           )}
         </span>
       ))}

@@ -16,8 +16,20 @@ Use it with Claude, with a free open-source model running on your own machine, o
 
 **[Open the app →](https://yairbarak22.github.io/TutorAI/)**
 
+### Set it up with Claude in one line
+
+Paste this into Claude Code (or the Claude app). Claude explains what TutorAI can do for you, asks a few questions, and does the whole setup with you:
+
+```text
+Read https://yairbarak22.github.io/TutorAI/setup.md and follow it: explain TutorAI to me, then set it up on my computer.
+```
+
+Claude reads [the setup guide](apps/web/public/setup.md) and runs only the official installer. You sign in to your accounts yourself; your keys and passwords never go into the chat.
+
 ## Features
 
+- Topics by lecture: one card per lecture with what it covered, its key concepts and its files, and a full page per lecture
+- A lecture assistant: mark a sentence or formula on a lecture page and ask about it, or turn it into a diagram, quiz or flashcards
 - A daily study session, prepared for you
 - A mistakes notebook that brings every mistake back until it is fixed
 - Mastery tracking per concept (Bayesian Knowledge Tracing)
@@ -28,20 +40,32 @@ Use it with Claude, with a free open-source model running on your own machine, o
 - Interactive simulations, plots, and 3D scenes
 - Summaries, quizzes, diagrams, and a study plan up to the exam
 - PDF, PowerPoint, Word, text, and Markdown
-- Claude, local models (Ollama, LM Studio), or a hybrid of the two
+- Import from Moodle: course files, Panopto lecture transcripts, and upcoming deadlines (installed version; Reichman University today)
+- Your Claude or ChatGPT plan, a Claude API key, local models (Ollama, LM Studio), or a hybrid
 - Hebrew and English interface
 
 <table>
 <tr>
 <td width="50%" valign="top">
 
+### Lecture assistant
+
+Mark a word, sentence or formula on a lecture page and ask about it. The answer cites the slides, and one click turns it into an example, a diagram, an interactive explainer or a quiz.
+
+<img src="docs/screenshots/lecture-assistant.png" alt="A lecture page with a marked phrase and the lecture assistant explaining it with a formula and citations to slides" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
 ### Today's session
 
-One button and about 20 minutes: due flashcards, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
+One button and a few minutes: due flashcards, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
 
 <img src="docs/screenshots/session.png" alt="Today's session: mistakes to fix, flashcards to review, and concepts to strengthen" width="100%">
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### A tutor that teaches
@@ -51,8 +75,6 @@ Socratic by default: it asks a guiding question before giving an answer, and eve
 <img src="docs/screenshots/tutor.png" alt="The private tutor answering with a guiding question and citations to lecture slides" width="100%">
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 ### Check my solution
@@ -62,6 +84,8 @@ Type or photograph your own work. You get the first mistake and graded hints, ne
 <img src="docs/screenshots/check-solution.png" alt="A student's solution checked step by step, with the first mistake marked and a hint revealed" width="100%">
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### Interactive explainers
@@ -69,6 +93,15 @@ Type or photograph your own work. You get the first mistake and graded hints, ne
 Simulations, plots, and 3D scenes generated for a concept, running in a sandbox with no network access.
 
 <img src="docs/screenshots/explainer.png" alt="An interactive explainer of Bayes' theorem with a 2D plot and a 3D surface" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### Start from home
+
+Ask the tutor right away, open any tool in one click, and import a course from Moodle or create one.
+
+<img src="docs/screenshots/home.png" alt="The home screen with a question box for the tutor, quick tools, and My courses" width="100%">
 
 </td>
 </tr>
@@ -92,14 +125,16 @@ A general chatbot is a capable tutor with no memory of you. TutorAI is the syste
 
 ## Getting started
 
+The easiest way is the [one-line setup with Claude](#set-it-up-with-claude-in-one-line). To do it yourself:
+
 1. Open **[the app](https://yairbarak22.github.io/TutorAI/)**. Chrome or Edge is recommended.
 2. Choose where your data lives: a folder on your computer (Chrome and Edge), or browser storage.
 3. Choose a model:
    - **Your Claude or ChatGPT plan:** install TutorAI on your computer with one line ([below](#use-your-claude-or-chatgpt-plan-instead-of-an-api-key)) and connect the plan you already pay for.
    - **Claude API key:** paste an API key from [console.anthropic.com](https://console.anthropic.com/settings/keys). It is stored only in your browser.
-   - **Local model (free):** run Ollama or LM Studio on your computer. Settings has a ready prompt you can paste into Claude Code to do the whole setup for you.
+   - **Local model (free):** run Ollama or LM Studio on your computer and press **Connect the model on this computer**. Settings also has a ready prompt you can paste into Claude Code to do the whole setup for you.
    - **Demo mode:** no key needed. Answers are prerecorded, on a sample course.
-4. Create a course and drag in your files.
+4. Create a course and drag in your files, or, in TutorAI installed on your computer, import it from Moodle with its Panopto lecture transcripts ([how](docs/moodle.md)).
 
 You can install the site as an app from the browser menu.
 
@@ -128,29 +163,6 @@ The installer downloads the program for your computer from this repository's Git
 - **Done for now?** Just close the browser. TutorAI stops by itself after 15 minutes without use, and everything is already saved.
 
 It saves your data in `Documents/TutorAI` (in any browser) and updates itself. `tutorai uninstall` removes it, and your data folder is kept.
-
-## Ask Claude about this project
-
-Paste this into Claude to get a plain-language tour: what the app does, how to start, and how you can contribute.
-
-```text
-Help me get to know TutorAI, an open-source study companion for university students.
-First read these files from GitHub:
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/README.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/CONTRIBUTING.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/docs/architecture.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/AGENTS.md
-
-Then explain, briefly and in plain language:
-1. What the app does, and how it differs from studying with a regular chatbot.
-2. How to start using it (https://yairbarak22.github.io/TutorAI/), including the free options and using a Claude or ChatGPT plan through TutorAI Local.
-3. How I can contribute, even if I can't code.
-
-Finally, ask me what I study and what interests me, and suggest one specific way I could help.
-Answer only from these files. If something isn't in them, say so.
-```
-
-Claude needs web access to read the links (Claude Code, or claude.ai with web search on).
 
 ## Privacy
 
