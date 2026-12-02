@@ -11,6 +11,10 @@ import { findClaude, versionAtLeast } from "./providers/claude-code/find.ts";
 import { activeClientId, readCredential } from "./providers/chatgpt/tokens.ts";
 import { ChatgptOAuth } from "./providers/chatgpt/oauth.ts";
 import { installNetPolicy } from "./net.ts";
+import { ensureLaunchLink } from "./launch-link.ts";
+
+/** The installed TutorAI keeps its `tutorai://open` link registered (never a source checkout or a test). */
+const keepLaunchLink = () => (isSea() && process.env.TUTORAI_TEST !== "1" ? ensureLaunchLink() : Promise.resolve(false));
 
 const HELP = `TutorAI ${VERSION}
 
@@ -104,13 +108,16 @@ async function main(argv: string[]) {
   const [cmd = "open", ...rest] = argv;
   switch (cmd) {
     case "open": {
+      const linked = keepLaunchLink();
       const url = await ensureRunning();
       if (rest.includes("--print-url")) console.log(url);
       else openBrowser(url);
+      await linked;
       return;
     }
     case "serve": {
       const port = flag(rest, "--port");
+      void keepLaunchLink();
       await serve({ port: port ? Number(port) : undefined, strictPort: rest.includes("--strict-port") });
       return; // keeps running
     }

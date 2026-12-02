@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Sparkles } from "lucide-react";
-import { localServer } from "../platform/local-server.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, Cpu, KeyRound, MessageCircle, Sparkles, Wand2 } from "lucide-react";
+import { localApi, localServer } from "../platform/local-server.ts";
 import { secrets, type Provider } from "../platform/secrets.ts";
 import { ApiKeyForm } from "./ApiKey.tsx";
 import { ChatGptPlanCard, ClaudePlanCard } from "./ConnectionCards.tsx";
@@ -31,6 +31,26 @@ export function ConnectionPicker({
 }) {
   const local = localServer();
   const [choice, setChoice] = useState<Choice | "">(mode === "settings" ? (active ?? "") : "");
+  // Onboarding on this computer: an account the student is already signed in to is marked, and picked for them.
+  const [signedIn, setSignedIn] = useState<Set<Choice>>(new Set());
+  useEffect(() => {
+    if (mode !== "onboarding" || !local) return;
+    let live = true;
+    void localApi.connections().then(
+      (c) => {
+        if (!live) return;
+        const found = new Set<Choice>();
+        if (local.features.claudeCode && c.claudeCode.installed && c.claudeCode.versionOk && c.claudeCode.loggedIn) found.add("claude-code");
+        if (c.chatgpt.signedIn) found.add("chatgpt");
+        setSignedIn(found);
+        setChoice((cur) => cur || ([...found][0] ?? ""));
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [mode, local]);
   const inUse = (c: Choice) => (mode === "settings" && active === c ? ` · ${t("בשימוש עכשיו", "in use now")}` : "");
 
   const options: SelectOption[] = [
@@ -52,9 +72,6 @@ export function ConnectionPicker({
     if (!local) {
       panel = (
         <>
-          <p className="mb-3 text-[13px] font-medium text-ink">
-            {t("מנוי עובד דרך TutorAI במחשב שלכם. מתקינים פעם אחת:", "A plan works through TutorAI on your computer. Install it once:")}
-          </p>
           <InstallLocal />
         </>
       );
@@ -121,8 +138,10 @@ export function ConnectionPicker({
     );
   }
 
-  return (
-    <div className="space-y-3">
+  const picker =
+    mode === "onboarding" ? (
+      <OnboardingChoices options={options} choice={choice} signedIn={signedIn} onChoose={setChoice} panel={panel} />
+    ) : (
       <div>
         <label className="mb-1.5 block text-[13px] font-medium text-ink-2">{t("איזה חשבון AI יש לכם?", "Which AI account do you have?")}</label>
         <Select
@@ -134,7 +153,12 @@ export function ConnectionPicker({
           aria-label={t("איזה חשבון AI יש לכם?", "Which AI account do you have?")}
         />
       </div>
-      {panel && (
+    );
+
+  return (
+    <div className="space-y-3">
+      {picker}
+      {panel && mode === "settings" && (
         <div className="rounded-2xl border border-black/10 bg-white p-4 sm:p-5">
           {mode === "settings" && choice && active === choice && (
             <div className="mb-3">
@@ -144,6 +168,61 @@ export function ConnectionPicker({
           {panel}
         </div>
       )}
+    </div>
+  );
+}
+
+const choiceIcon: Record<string, ReactNode> = {
+  "claude-code": <Sparkles size={16} />,
+  chatgpt: <MessageCircle size={16} />,
+  claude: <KeyRound size={16} />,
+  local: <Cpu size={16} />,
+  demo: <Wand2 size={16} />,
+};
+
+/**
+ * Onboarding: every option visible at once as a card (a dropdown hid them). On this computer the
+ * plans come first, and one the student is already signed in to says so.
+ */
+function OnboardingChoices({ options, choice, signedIn, onChoose, panel }: { options: SelectOption[]; choice: Choice | ""; signedIn: Set<Choice>; onChoose: (c: Choice) => void; panel: ReactNode }) {
+  const local = !!localServer();
+  const order = local ? ["claude-code", "chatgpt", "claude", "local", "demo"] : ["claude", "claude-code", "chatgpt", "local", "demo"];
+  const sorted = [...options].sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+  const label = t("איזה חשבון AI יש לכם?", "Which AI account do you have?");
+  return (
+    <div role="radiogroup" aria-label={label} className="space-y-2">
+      <div className="text-[13px] font-medium text-ink-2">{label}</div>
+      {sorted.map((o) => {
+        const on = choice === o.value;
+        const ready = signedIn.has(o.value as Choice);
+        const demo = o.value === "demo";
+        // The chosen card opens in place: its setup appears right under it, in the same frame.
+        return (
+          <div key={o.value} className={`overflow-hidden rounded-xl border transition ${on ? "border-ink bg-white shadow-[0_0_0_1px_var(--color-ink,#111)]" : `bg-white hover:border-black/25 ${demo ? "border-dashed border-black/15" : "border-black/10"}`}`}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChoose(o.value as Choice)}
+            className={`flex w-full cursor-pointer items-center gap-3 p-3 text-start ${on ? "bg-black/[0.03]" : ""}`}
+          >
+            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-ink text-white" : "bg-black/[0.05] text-ink-2"}`}>{choiceIcon[o.value]}</span>
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-2 text-[14px] font-medium text-ink">
+                {o.label}
+                {ready && (
+                  <Badge color="green">
+                    <Check size={11} /> {t("כבר מחובר במחשב", "Already signed in")}
+                  </Badge>
+                )}
+              </span>
+              {o.hint && <span className="mt-0.5 block text-[12.5px] text-muted">{o.hint}</span>}
+            </span>
+          </button>
+          {on && panel && <div className="border-t border-black/10 p-4">{panel}</div>}
+          </div>
+        );
+      })}
     </div>
   );
 }

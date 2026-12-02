@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ChartLine, ClipboardCheck, FolderOpen, Globe, GraduationCap, Lock, CalendarRange, Upload } from "lucide-react";
 import { folderSupported, importBackup, pickFolder, serverRoot, useBrowserStorage, type DataRoot } from "../platform/storage.ts";
 import { secrets } from "../platform/secrets.ts";
@@ -7,9 +7,11 @@ import { ConnectionPicker } from "../ui/ConnectionPicker.tsx";
 import { Alert, Badge, Button, IconTile, errorMessage } from "../ui/components.tsx";
 import { switchLanguage, t, useLanguage } from "../i18n.tsx";
 
-/** Three steps, under 3 minutes: welcome → storage (skipped in TutorAI Local) → connect the AI. */
-export function Onboarding({ onDone }: { onDone: (root: DataRoot) => void }) {
-  const lang = useLanguage();
+/**
+ * Under 3 minutes: welcome → storage (skipped in TutorAI Local) → connect the AI → bring in courses
+ * (that last step runs once the app has started, in views/FirstCourse.tsx).
+ */
+export function Onboarding({ onDone }: { onDone: (root: DataRoot, demo: boolean) => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [root, setRoot] = useState<DataRoot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,44 +47,15 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot) => void }) {
   const finish = (demo: boolean) => {
     if (!root) return;
     secrets.setDemo(demo);
-    onDone(root);
+    onDone(root, demo);
   };
 
   const optionCls =
     "flex w-full items-start gap-3 rounded-xl border border-black/10 bg-white p-4 text-start transition hover:border-black/25 hover:bg-black/[0.015]";
+  // The last step, bringing in courses, comes after the AI is connected (views/FirstCourse.tsx).
+  const steps = local ? [1, 3, 4] : [1, 2, 3, 4];
   return (
-    <div className="min-h-screen bg-white">
-      <div className="mx-auto flex max-w-[440px] flex-col px-5 pt-[8vh] pb-12">
-        <div className="mb-4 flex justify-end gap-3 text-[12.5px]" role="group" aria-label={t("שפה", "Language")}>
-          {([
-            ["he", "עברית"],
-            ["en", "English"],
-          ] as const).map(([code, label]) => (
-            <button
-              key={code}
-              type="button"
-              lang={code}
-              aria-pressed={lang === code}
-              onClick={() => switchLanguage(code)}
-              className={lang === code ? "font-semibold text-ink underline underline-offset-4" : "text-muted hover:text-ink"}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="mb-8 flex items-center justify-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-white">
-            <GraduationCap size={18} strokeWidth={2.2} />
-          </span>
-          <h1 className="text-[18px] font-semibold tracking-tight">TutorAI</h1>
-        </div>
-
-        <div className="mb-6 flex items-center justify-center gap-1.5" aria-label={t("שלבים", "Steps")}>
-          {[1, 2, 3].map((i) => (
-            <span key={i} className={`h-1.5 rounded-full transition-all ${step === i ? "w-6 bg-ink" : step > i ? "w-1.5 bg-ink/40" : "w-1.5 bg-black/10"}`} />
-          ))}
-        </div>
-
+    <OnboardingFrame current={steps.indexOf(step)} total={steps.length}>
         {error && (
           <div className="mb-4">
             <Alert kind="error">{error}</Alert>
@@ -117,8 +90,8 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot) => void }) {
               <span>
                 <b className="font-medium text-ink-2">{t("פרטיות:", "Privacy:")}</b>{" "}
                 {t(
-                  "אין לנו שרת. הקבצים נשמרים במחשב שלכם, והבקשות ל-AI נשלחות ישירות מהדפדפן ל-Anthropic עם המפתח שלכם.",
-                  "We have no server. Your files are saved on your computer, and AI requests go directly from the browser to Anthropic with your key.",
+                  "אין לנו שרת. הקבצים נשמרים במחשב שלכם, והבקשות ל-AI יוצאות מהמחשב שלכם ישירות לספק שתבחרו (Anthropic או OpenAI), עם המפתח או המנוי שלכם.",
+                  "We have no server. Your files are saved on your computer, and AI requests go from your computer straight to the provider you choose (Anthropic or OpenAI), with your own key or plan.",
                 )}
               </span>
             </p>
@@ -231,6 +204,45 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot) => void }) {
             )}
           </div>
         )}
+    </OnboardingFrame>
+  );
+}
+
+/** The onboarding page: language, logo and the step dots. Shared with the courses step after it. */
+export function OnboardingFrame({ current, total, children }: { current: number; total: number; children: ReactNode }) {
+  const lang = useLanguage();
+  return (
+    <div className="min-h-screen bg-white">
+      <div className="mx-auto flex max-w-[440px] flex-col px-5 pt-[8vh] pb-12">
+        <div className="mb-4 flex justify-end gap-3 text-[12.5px]" role="group" aria-label={t("שפה", "Language")}>
+          {([
+            ["he", "עברית"],
+            ["en", "English"],
+          ] as const).map(([code, label]) => (
+            <button
+              key={code}
+              type="button"
+              lang={code}
+              aria-pressed={lang === code}
+              onClick={() => switchLanguage(code)}
+              className={lang === code ? "font-semibold text-ink underline underline-offset-4" : "text-muted hover:text-ink"}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="mb-8 flex items-center justify-center gap-2">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-white">
+            <GraduationCap size={18} strokeWidth={2.2} />
+          </span>
+          <h1 className="text-[18px] font-semibold tracking-tight">TutorAI</h1>
+        </div>
+        <div className="mb-6 flex items-center justify-center gap-1.5" aria-label={t(`שלב ${current + 1} מתוך ${total}`, `Step ${current + 1} of ${total}`)}>
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className={`h-1.5 rounded-full transition-all ${current === i ? "w-6 bg-ink" : current > i ? "w-1.5 bg-ink/40" : "w-1.5 bg-black/10"}`} />
+          ))}
+        </div>
+        {children}
       </div>
     </div>
   );

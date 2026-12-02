@@ -53,8 +53,7 @@ test("opens from a one-time link; the link can't be reused; data is saved in the
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
   // No storage step in the local version: straight to connecting the AI.
   await expect(page.getByRole("heading", { name: "איך לחבר את ה-AI?" })).toBeVisible();
-  await page.getByRole("combobox", { name: "איזה חשבון AI יש לכם?" }).click();
-  await page.getByRole("option", { name: /רק לנסות/ }).click();
+  await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   await dismissTip(page);
   await page.getByRole("button", { name: "קורס לדוגמה: הסתברות" }).click();
@@ -70,8 +69,7 @@ test("opens from a one-time link; the link can't be reused; data is saved in the
 test("connects a ChatGPT plan through Sign in with ChatGPT and answers with it", async ({ page }) => {
   await openApp(page);
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
-  await page.getByRole("combobox", { name: "איזה חשבון AI יש לכם?" }).click();
-  await page.getByRole("option", { name: /מנוי ChatGPT/ }).click();
+  await page.getByRole("radio", { name: /מנוי ChatGPT/ }).click();
   const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Continue with ChatGPT" }).click();
   const tab = await popup;
@@ -92,6 +90,9 @@ test("connects a ChatGPT plan through Sign in with ChatGPT and answers with it",
     .toEqual({ fast: "gpt-6.2-mini", smart: "gpt-6.2-mini" });
 
   await page.getByRole("button", { name: "שימוש במנוי ChatGPT" }).click();
+  // Connected with a real AI and no courses yet: the courses step comes next.
+  await expect(page.getByRole("heading", { name: "מביאים את השיעורים" })).toBeVisible();
+  await page.getByRole("button", { name: "דילוג, אוסיף קורסים אחר כך" }).click();
   await dismissTip(page);
   await expect(page.getByText("ערב טוב").or(page.getByText("בוקר טוב")).or(page.getByText("צהריים טובים")).or(page.getByText("לילה טוב")).first()).toBeVisible();
 
@@ -110,13 +111,14 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
   test.skip(process.platform === "win32", "the fake CLI is a shell script; Windows supports only the native claude.exe");
   await openApp(page);
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
-  await page.getByRole("combobox", { name: "איזה חשבון AI יש לכם?" }).click();
-  await page.getByRole("option", { name: /מנוי Claude/ }).click();
+  await page.getByRole("radio", { name: /מנוי Claude/ }).click();
   await expect(page.getByText("תנאים של Anthropic")).toBeVisible();
   // One button: the fake CLI is already installed, so it goes straight to sign-in.
   await page.getByRole("button", { name: "התחברות עם מנוי Claude" }).click();
   // The fake CLI "signs in" like `claude auth login`; the card notices by polling and finishes onboarding.
-  await dismissTip(page, 20_000);
+  await expect(page.getByRole("heading", { name: "מביאים את השיעורים" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "דילוג, אוסיף קורסים אחר כך" }).click();
+  await dismissTip(page);
 
   const answer = await page.evaluate(async () => {
     const r = await fetch("/api/llm", { method: "POST", headers: { "content-type": "application/json", "x-tutorai": localStorage.getItem("tutorai.localToken") ?? "" }, body: JSON.stringify({ provider: "claude-code", tier: "fast", prompt: "hi" }) });
