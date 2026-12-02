@@ -61,8 +61,34 @@ await page.getByRole("button", { name: /Match recordings by content/ }).click();
 await page.getByTestId("lecture-card").filter({ hasText: "Lecture 3" }).getByText("Probability 2026-03-17").waitFor();
 await shot("weeks");
 
+// Lecture assistant: open lecture 3's page, mark a phrase in the first step and ask to explain it
+await page.getByTestId("lecture-card").filter({ hasText: "Lecture 3" }).getByRole("link").first().click();
+await page.getByTestId("lecture-page").locator(".katex").first().waitFor({ timeout: 30_000 });
+const marked = await page.evaluate(() => {
+  const body = document.querySelector('[data-part="step"][data-index="0"] [data-part-body]');
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const m = /sample space/.exec(n.data) ?? /[A-Za-z][A-Za-z' ]{12,40}[a-z]/.exec(n.data);
+    if (!m) continue;
+    const r = document.createRange();
+    r.setStart(n, m.index);
+    r.setEnd(n, m.index + m[0].length);
+    getSelection().removeAllRanges();
+    getSelection().addRange(r);
+    n.parentElement.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }));
+    return m[0];
+  }
+  return null;
+});
+if (!marked) throw new Error("No text to mark on the lecture page");
+await page.getByTestId("selection-menu").getByRole("menuitem", { name: "Explain" }).click();
+await page.getByTestId("lecture-assistant").getByTestId("assistant-answer").first().waitFor({ timeout: 30_000 });
+await shot("lecture-assistant", 2500);
+await page.keyboard.press("Escape");
+
 // Today's session
-await tab(/Daily session/).click();
+// (not in the sidebar: it opens from the home screen and the course page)
+await page.goto(page.url().replace(/(#\/course\/\d+)\/.*$/, "$1/session"));
 await shot("session");
 
 // Private tutor, with a cited answer
@@ -89,5 +115,10 @@ await page.getByRole("option", { name: "Bayes' theorem" }).click();
 await page.getByRole("button", { name: /Create/ }).click();
 await page.frameLocator("iframe").locator("canvas").first().waitFor({ timeout: 60_000 });
 await shot("explainer", 2500);
+
+// Home: the question box, quick tools and My courses (the explainer's sandbox keeps the network busy)
+await page.goto(`${base}/#/`);
+await page.getByText("My courses").waitFor();
+await shot("home", 1000);
 
 await browser.close();

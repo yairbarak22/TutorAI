@@ -48,13 +48,24 @@ Claude reads [the setup guide](apps/web/public/setup.md) and runs only the offic
 <tr>
 <td width="50%" valign="top">
 
+### Lecture assistant
+
+Mark a word, sentence or formula on a lecture page and ask about it. The answer cites the slides, and one click turns it into an example, a diagram, an interactive explainer or a quiz.
+
+<img src="docs/screenshots/lecture-assistant.png" alt="A lecture page with a marked phrase and the lecture assistant explaining it with a formula and citations to slides" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
 ### Today's session
 
-One button and about 20 minutes: due flashcards, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
+One button and a few minutes: due flashcards, a second try at past mistakes, questions on your weakest concepts, and one older concept mixed in.
 
 <img src="docs/screenshots/session.png" alt="Today's session: mistakes to fix, flashcards to review, and concepts to strengthen" width="100%">
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### A tutor that teaches
@@ -64,8 +75,6 @@ Socratic by default: it asks a guiding question before giving an answer, and eve
 <img src="docs/screenshots/tutor.png" alt="The private tutor answering with a guiding question and citations to lecture slides" width="100%">
 
 </td>
-</tr>
-<tr>
 <td width="50%" valign="top">
 
 ### Check my solution
@@ -75,6 +84,8 @@ Type or photograph your own work. You get the first mistake and graded hints, ne
 <img src="docs/screenshots/check-solution.png" alt="A student's solution checked step by step, with the first mistake marked and a hint revealed" width="100%">
 
 </td>
+</tr>
+<tr>
 <td width="50%" valign="top">
 
 ### Interactive explainers
@@ -82,6 +93,15 @@ Type or photograph your own work. You get the first mistake and graded hints, ne
 Simulations, plots, and 3D scenes generated for a concept, running in a sandbox with no network access.
 
 <img src="docs/screenshots/explainer.png" alt="An interactive explainer of Bayes' theorem with a 2D plot and a 3D surface" width="100%">
+
+</td>
+<td width="50%" valign="top">
+
+### Start from home
+
+Ask the tutor right away, open any tool in one click, and import a course from Moodle or create one.
+
+<img src="docs/screenshots/home.png" alt="The home screen with a question box for the tutor, quick tools, and My courses" width="100%">
 
 </td>
 </tr>
@@ -105,14 +125,16 @@ A general chatbot is a capable tutor with no memory of you. TutorAI is the syste
 
 ## Getting started
 
+The easiest way is the [one-line setup with Claude](#set-it-up-with-claude-in-one-line). To do it yourself:
+
 1. Open **[the app](https://yairbarak22.github.io/TutorAI/)**. Chrome or Edge is recommended.
 2. Choose where your data lives: a folder on your computer (Chrome and Edge), or browser storage.
 3. Choose a model:
    - **Your Claude or ChatGPT plan:** install TutorAI on your computer with one line ([below](#use-your-claude-or-chatgpt-plan-instead-of-an-api-key)) and connect the plan you already pay for.
    - **Claude API key:** paste an API key from [console.anthropic.com](https://console.anthropic.com/settings/keys). It is stored only in your browser.
-   - **Local model (free):** run Ollama or LM Studio on your computer. Settings has a ready prompt you can paste into Claude Code to do the whole setup for you.
+   - **Local model (free):** run Ollama or LM Studio on your computer and press **Connect the model on this computer**. Settings also has a ready prompt you can paste into Claude Code to do the whole setup for you.
    - **Demo mode:** no key needed. Answers are prerecorded, on a sample course.
-4. Create a course and drag in your files.
+4. Create a course and drag in your files, or, in TutorAI installed on your computer, import it from Moodle with its Panopto lecture transcripts ([how](docs/moodle.md)).
 
 You can install the site as an app from the browser menu.
 
