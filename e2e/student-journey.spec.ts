@@ -16,8 +16,7 @@ async function onboard(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
   await page.getByText("בתוך הדפדפן").click();
-  await page.getByRole("combobox", { name: "איזה חשבון AI יש לכם?" }).click();
-  await page.getByRole("option", { name: /רק לנסות/ }).click();
+  await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   await expect(page.getByRole("heading", { name: "הקורסים שלי" })).toBeVisible();
 }
@@ -27,6 +26,26 @@ test("onboarding takes under a minute and needs no install", async ({ page }) =>
   await onboard(page);
   expect(Date.now() - start).toBeLessThan(60_000);
   await expect(page.getByText("מצב הדגמה").first()).toBeVisible();
+});
+
+test("after connecting a real AI, the first course is created with its files in the same flow", async ({ page }) => {
+  await page.route("https://api.anthropic.com/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"id":"claude-haiku-5-5","type":"model"}' }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByText("בתוך הדפדפן").click();
+  await page.getByRole("radio", { name: /מפתח API/ }).click();
+  await page.getByRole("textbox", { name: "מפתח API" }).fill("sk-ant-test-key");
+  await page.getByRole("button", { name: "סיום והתחלה" }).click();
+  // The courses step: Moodle (it says it needs the computer version), upload, or skip.
+  await expect(page.getByRole("heading", { name: "מביאים את השיעורים" })).toBeVisible();
+  await expect(page.getByText("בגרסה למחשב")).toBeVisible();
+  await page.getByRole("button", { name: /העלאת קבצים מהמחשב/ }).click();
+  await page.getByRole("textbox", { name: "שם הקורס" }).fill("קורס מהאונבורדינג");
+  await page.getByTestId("onboarding-file-input").setInputFiles([fixtures("lecture-graphs.pdf"), fixtures("מבחן לדוגמה 2025.md")]);
+  await page.getByRole("button", { name: "יצירת הקורס עם 2 קבצים" }).click();
+  // Straight into the new course's materials, with both files on their way.
+  await expect(page.getByTestId("source-row")).toHaveCount(2);
+  await expect(page.getByTestId("source-row").getByText("מבחן לדוגמה", { exact: true })).toBeVisible();
 });
 
 test("upload PDF, PPTX, DOCX and a sample exam → all processed", async ({ page }) => {

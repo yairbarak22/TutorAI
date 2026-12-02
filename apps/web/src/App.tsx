@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Monitor } from "lucide-react";
 import { Engine, setEngine, useEngine } from "./engine.ts";
 import { restoreStorage, type DataRoot } from "./platform/storage.ts";
 import { Alert, Button, Modal, Spinner, errorMessage } from "./ui/components.tsx";
 import { ApiKeyForm } from "./ui/ApiKey.tsx";
 import { CitationProvider } from "./ui/Citations.tsx";
 import { Onboarding } from "./views/Onboarding.tsx";
+import { FirstCourse } from "./views/FirstCourse.tsx";
 import { Home, NewCourse } from "./views/Home.tsx";
 import { Crumbs, Shell, sectionLabel } from "./ui/Shell.tsx";
 import { CourseView } from "./views/Course.tsx";
 import { Settings } from "./views/Settings.tsx";
 import { href, useRoute } from "./router.ts";
 import { isPlanProvider, secrets } from "./platform/secrets.ts";
-import { detectLocalServer, localApi, localNeedsOpen } from "./platform/local-server.ts";
+import { detectLocalServer, localApi, localNeedsOpen, localServer } from "./platform/local-server.ts";
 import { t, useLanguage } from "./i18n.tsx";
+import { forgetComputerApp, knowsComputerApp, openOnComputer, staysOnWebsite, stayOnWebsite } from "./platform/launch.ts";
 
 type Boot =
   | { stage: "loading" }
@@ -21,26 +23,32 @@ type Boot =
   | { stage: "permission"; folderName: string; grant: () => Promise<DataRoot | null> }
   | { stage: "ready" }
   | { stage: "error"; message: string }
-  | { stage: "open-from-icon" };
+  | { stage: "open-from-icon" }
+  | { stage: "handoff" };
 
 export function App() {
   useLanguage(); // the whole tree re-renders in the new language when it changes
   const [boot, setBoot] = useState<Boot>({ stage: "loading" });
+  // Just finished onboarding with a real AI and no courses yet: bring in the lectures first.
+  const [firstCourse, setFirstCourse] = useState(false);
 
-  const startWith = async (root: DataRoot, db?: Uint8Array) => {
+  const startWith = async (root: DataRoot, db?: Uint8Array, fromOnboarding?: { demo: boolean }) => {
     try {
-      setEngine(await Engine.start(root, db));
+      const engine = await Engine.start(root, db);
+      setEngine(engine);
+      if (fromOnboarding && !fromOnboarding.demo && engine.store.courses().length === 0) setFirstCourse(true);
       setBoot({ stage: "ready" });
     } catch (e) {
       setBoot({ stage: "error", message: errorMessage(e) });
     }
   };
 
-  useEffect(() => {
-    (async () => {
+  const load = async (handoff = true) => {
       // Served by TutorAI Local? Then take the saved provider choice from the server first.
       const local = await detectLocalServer();
       if (localNeedsOpen()) return setBoot({ stage: "open-from-icon" });
+      // The website, in a browser that has TutorAI installed: go there instead (platform/launch.ts).
+      if (!local && handoff && knowsComputerApp() && !staysOnWebsite()) return setBoot({ stage: "handoff" });
       if (local) secrets.hydrate(await localApi.settings());
       const r = await restoreStorage();
       const configured =
@@ -48,7 +56,11 @@ export function App() {
       if (r.status === "ready" && configured) await startWith(r.root);
       else if (r.status === "needs-permission") setBoot({ stage: "permission", folderName: r.folderName, grant: r.grant });
       else setBoot({ stage: "onboarding" });
-    })().catch((e) => setBoot({ stage: "error", message: errorMessage(e) }));
+  };
+
+  useEffect(() => {
+    load().catch((e) => setBoot({ stage: "error", message: errorMessage(e) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (boot.stage === "loading")
@@ -63,7 +75,18 @@ export function App() {
         <Alert kind="error">{t("שגיאה בטעינה:", "Failed to load:")} {boot.message}</Alert>
       </div>
     );
-  if (boot.stage === "onboarding") return <Onboarding onDone={startWith} />;
+  if (boot.stage === "handoff")
+    return (
+      <Handoff
+        onStay={(forget) => {
+          stayOnWebsite();
+          if (forget) forgetComputerApp();
+          setBoot({ stage: "loading" });
+          load(false).catch((e) => setBoot({ stage: "error", message: errorMessage(e) }));
+        }}
+      />
+    );
+  if (boot.stage === "onboarding") return <Onboarding onDone={(root, demo) => void startWith(root, undefined, { demo })} />;
   if (boot.stage === "open-from-icon")
     return (
       <div className="mx-auto mt-[15vh] max-w-md space-y-3 p-6 text-center">
@@ -95,6 +118,10 @@ export function App() {
         </div>
       </div>
     );
+  if (firstCourse) {
+    const total = localServer() ? 3 : 4;
+    return <FirstCourse step={total - 1} total={total} onDone={() => setFirstCourse(false)} />;
+  }
   return (
     <CitationProvider>
       <Layout />
@@ -153,5 +180,45 @@ function Layout() {
       {route.name === "course" && <CourseView id={route.id} tab={route.tab} sub={route.sub} />}
       <NewCourse open={newCourse} onClose={() => setNewCourse(false)} />
     </Shell>
+  );
+}
+
+/** The website, where TutorAI is installed on this computer: open it there. */
+function Handoff({ onStay }: { onStay: (forget: boolean) => void }) {
+  const [state, setState] = useState<"trying" | "opened" | "nothing">("trying");
+  const attempt = () => {
+    setState("trying");
+    void openOnComputer().then(setState);
+  };
+  useEffect(attempt, []);
+  return (
+    <div className="mx-auto mt-[15vh] max-w-md space-y-4 p-6 text-center" data-testid="handoff">
+      <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl tile-grad-6 text-ink/80">
+        <Monitor size={26} strokeWidth={1.7} />
+      </div>
+      <h1 className="text-2xl font-semibold">
+        {state === "opened" ? t("TutorAI נפתח במחשב", "TutorAI opened on your computer") : t("פותחים את TutorAI במחשב…", "Opening TutorAI on your computer…")}
+      </h1>
+      <p className="text-slate-600">
+        {state === "opened"
+          ? t("הוא בלשונית חדשה. אפשר לסגור את הלשונית הזו.", "It's in a new tab. You can close this one.")
+          : state === "nothing"
+            ? t("הדפדפן לא פתח אותו לבד. לחצו כדי לפתוח.", "The browser didn't open it by itself. Click to open it.")
+            : t("TutorAI מותקן במחשב הזה, ושם הנתונים והמנוי שלכם.", "TutorAI is installed on this computer, and that's where your data and plan are.")}
+      </p>
+      {state !== "opened" && (
+        <Button size="lg" onClick={attempt} disabled={state === "trying"}>
+          {state === "trying" ? <Spinner /> : <Monitor size={16} />} {t("פתיחת TutorAI במחשב", "Open TutorAI on this computer")}
+        </Button>
+      )}
+      <div className="space-y-1.5 text-sm">
+        <button type="button" className="block w-full cursor-pointer text-slate-500 underline" onClick={() => onStay(false)}>
+          {t("להמשיך באתר", "Continue on the website")}
+        </button>
+        <button type="button" className="block w-full cursor-pointer text-[12.5px] text-slate-400 underline" onClick={() => onStay(true)}>
+          {t("TutorAI לא מותקן כאן, לא להציע שוב", "TutorAI isn't installed here, don't offer again")}
+        </button>
+      </div>
+    </div>
   );
 }
