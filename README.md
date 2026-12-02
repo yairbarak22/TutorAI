@@ -16,8 +16,20 @@ Use it with Claude, with a free open-source model running on your own machine, o
 
 **[Open the app →](https://yairbarak22.github.io/TutorAI/)**
 
+### Set it up with Claude in one line
+
+Paste this into Claude Code (or the Claude app). Claude explains what TutorAI can do for you, asks a few questions, and does the whole setup with you:
+
+```text
+Read https://yairbarak22.github.io/TutorAI/setup.md and follow it: explain TutorAI to me, then set it up on my computer.
+```
+
+Claude reads [the setup guide](apps/web/public/setup.md) and runs only the official installer. You sign in to your accounts yourself; your keys and passwords never go into the chat.
+
 ## Features
 
+- Topics by lecture: one card per lecture with what it covered, its key concepts and its files, and a full page per lecture
+- A lecture assistant: mark a sentence or formula on a lecture page and ask about it, or turn it into a diagram, quiz or flashcards
 - A daily study session, prepared for you
 - A mistakes notebook that brings every mistake back until it is fixed
 - Mastery tracking per concept (Bayesian Knowledge Tracing)
@@ -28,7 +40,8 @@ Use it with Claude, with a free open-source model running on your own machine, o
 - Interactive simulations, plots, and 3D scenes
 - Summaries, quizzes, diagrams, and a study plan up to the exam
 - PDF, PowerPoint, Word, text, and Markdown
-- Claude, local models (Ollama, LM Studio), or a hybrid of the two
+- Import from Moodle: course files, Panopto lecture transcripts, and upcoming deadlines (installed version; Reichman University today)
+- Your Claude or ChatGPT plan, a Claude API key, local models (Ollama, LM Studio), or a hybrid
 - Hebrew and English interface
 
 <table>
@@ -128,29 +141,6 @@ The installer downloads the program for your computer from this repository's Git
 - **Done for now?** Just close the browser. TutorAI stops by itself after 15 minutes without use, and everything is already saved.
 
 It saves your data in `Documents/TutorAI` (in any browser) and updates itself. `tutorai uninstall` removes it, and your data folder is kept.
-
-## Ask Claude about this project
-
-Paste this into Claude to get a plain-language tour: what the app does, how to start, and how you can contribute.
-
-```text
-Help me get to know TutorAI, an open-source study companion for university students.
-First read these files from GitHub:
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/README.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/CONTRIBUTING.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/docs/architecture.md
-https://raw.githubusercontent.com/yairbarak22/TutorAI/main/AGENTS.md
-
-Then explain, briefly and in plain language:
-1. What the app does, and how it differs from studying with a regular chatbot.
-2. How to start using it (https://yairbarak22.github.io/TutorAI/), including the free options and using a Claude or ChatGPT plan through TutorAI Local.
-3. How I can contribute, even if I can't code.
-
-Finally, ask me what I study and what interests me, and suggest one specific way I could help.
-Answer only from these files. If something isn't in them, say so.
-```
-
-Claude needs web access to read the links (Claude Code, or claude.ai with web search on).
 
 ## Privacy
 
