@@ -69,6 +69,8 @@ export function decodeEntities(s: string): string {
 
 const SEGMENT = /^[a-z0-9_-]{1,80}$/;
 const slug = (s: string | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9_-]+/g, "");
+/** Piazza's addresses write a course number with letters and digits only: "592-2027" is "5922027". */
+const courseSlug = (s: string | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 
 /**
  * The path of a course's resources page: `/<school_short>/<term_key>/<course_number>/resources`
@@ -76,7 +78,7 @@ const slug = (s: string | undefined) => (s ?? "").toLowerCase().replace(/[^a-z0-
  * that shape whatever the network says.
  */
 export function resourcesPath(net: Pick<RawNetwork, "school_short" | "term_key" | "course_number">): string | null {
-  const parts = [slug(net.school_short), slug(net.term_key), slug(net.course_number)];
+  const parts = [slug(net.school_short), slug(net.term_key), courseSlug(net.course_number)];
   if (!parts.every((p) => SEGMENT.test(p))) return null;
   return `/${parts.join("/")}/resources`;
 }

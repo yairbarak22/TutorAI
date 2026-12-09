@@ -81,7 +81,9 @@ export class PiazzaClient {
     const page = await this.fetch(path, { method: "GET" });
     if (page.status === 401 || page.status === 403) throw new PiazzaError("auth", `http${page.status}`);
     if (page.status === 404) throw new PiazzaError("not_listed", "http404");
-    if (page.status !== 200) throw new PiazzaError(page.status >= 500 ? "network" : "unsupported", `http${page.status}`);
+    // Piazza answers 500 (not 404) for a course address it doesn't know: TutorAI can't read this
+    // course's page, which is not the student's internet. Only 502-504 mean Piazza is unreachable.
+    if (page.status !== 200) throw new PiazzaError(page.status > 500 && page.status < 505 ? "network" : "unsupported", `http${page.status}`);
     // A page without the variable is most often the sign-in page: the session ended.
     if (!/\bvar\s+RESOURCES\s*=/.test(page.text) && /type=["']password["']/i.test(page.text)) throw new PiazzaError("auth", "signin_page");
     return flattenResources(extractResources(page.text), sectionNames(net));

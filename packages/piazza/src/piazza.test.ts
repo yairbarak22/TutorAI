@@ -83,6 +83,9 @@ describe("names and sections", () => {
     expect(resourcesPath({ ...NET, school_short: "../evil?x=1" })).toBe("/evilx1/fall2026/cs101/resources");
     expect(resourcesPath({ ...NET, term_key: undefined })).toBeNull();
     expect(resourcesPath({ ...NET, course_number: "!!" })).toBeNull();
+    // Piazza drops the hyphen and spaces in a course number (Reichman "592-2027" is ".../5922027/...").
+    expect(resourcesPath({ ...NET, school_short: "reichman_university", course_number: "592-2027" })).toBe("/reichman_university/fall2026/5922027/resources");
+    expect(resourcesPath({ ...NET, course_number: "CS 101-A" })).toBe("/example_university/fall2026/cs101a/resources");
   });
 
   it("names sections from the course, then the built-in names", () => {
@@ -187,6 +190,8 @@ describe("PiazzaClient", () => {
     await expect(make(200, "<html>redesigned</html>").contents(NET)).rejects.toMatchObject({ kind: "unsupported" });
     await expect(make(404, "").contents(NET)).rejects.toMatchObject({ kind: "not_listed" });
     await expect(make(503, "").contents(NET)).rejects.toMatchObject({ kind: "network" });
+    // An address Piazza doesn't know answers 500: not the student's internet.
+    await expect(make(500, "<html>error</html>").contents(NET)).rejects.toMatchObject({ kind: "unsupported", message: expect.stringContaining("http500") });
     await expect(make(200, page([])).contents({ ...NET, term_key: undefined })).rejects.toMatchObject({ kind: "unsupported" });
   });
 });
