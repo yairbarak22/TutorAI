@@ -19,6 +19,8 @@ TutorAI is a local-first study app: a static TypeScript web app with **no backen
 
 - **Piazza connection** (import the files on a course's Piazza resources page) is `packages/piazza` (parsing and file types), `apps/local/src/piazza` (sign-in, session, every request to Piazza) and `apps/web/src/piazza` + `apps/web/src/ui/Piazza.tsx`, sharing the Moodle dialogs through `apps/web/src/ui/provider.tsx`. Read [docs/rfc-piazza.md](docs/rfc-piazza.md) first. The password is never stored; the session never reaches the browser or `tutorai.db`; only `apps/local/src/piazza/http.ts` may contact Piazza; TutorAI only reads from Piazza.
 
+- **Claude Desktop connection** (Claude reads the student's Moodle and Piazza through a local MCP server) is `apps/local/src/mcp` (the `tutorai mcp` command, its tools, the install file) and `apps/web/src/ui/ClaudeDesktop.tsx` (the card on Home and the row in Settings). Read [docs/rfc-mcp.md](docs/rfc-mcp.md) first. It is off until the student turns it on; it is read-only; it reaches Moodle and Piazza only through their services (nothing in `apps/local/src/mcp` makes a request); the token and the session never appear in a tool result; it never reads `tutorai.db`, and in the data folder it writes only the files Claude asked for, under `Claude/`.
+
 ## Commands
 
 ```bash
@@ -34,7 +36,7 @@ Helper scripts for agents, if any, are listed in `scripts/agent/README.md`.
 ## Rules
 
 - **Language:** everything on GitHub (code, comments, prompts, docs, issues, commit messages) is in English. The UI is bilingual: add every UI string as `t("עברית", "English")`; plugin manifests are English with Hebrew under `i18n.he`.
-- **Privacy:** no server, no telemetry, no new external network calls. The API key never goes into `tutorai.db` or logs. (The outside services besides the model are the student's own Moodle, contacted only by TutorAI Local after the student connects it, the Panopto site that Moodle links to, for lecture transcripts, and Piazza, contacted only by TutorAI Local after the student connects it.)
+- **Privacy:** no server, no telemetry, no new external network calls. The API key never goes into `tutorai.db` or logs. (The outside services besides the model are the student's own Moodle, contacted only by TutorAI Local after the student connects it, the Panopto site that Moodle links to, for lecture transcripts, and Piazza, contacted only by TutorAI Local after the student connects it. When the student connects Claude Desktop, the course text Claude reads goes to Anthropic under the student's own Claude account.)
 - **Grounding:** outputs that use course material carry citations to section ids from `ctx.retrieve()`.
 - **Pedagogy:** tools guide rather than solve. The shared rules live in `packages/core/src/llm/prompts.ts`; don't duplicate them in prompts.
 - **Structured output:** tools return data matching a Zod schema from `packages/sdk/src/artifacts.ts`.

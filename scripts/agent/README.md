@@ -8,3 +8,5 @@ Prefer the npm scripts in the root `package.json` (`typecheck`, `test`, `eval`, 
 - `scripts/agent/local-check.sh` — TutorAI Local: server unit tests, binary build, E2E against the binary (quiet output; `PROJECTS=` to pick browsers).
 - Demo-mode UI check without touching real data: add a `.claude/launch.json` entry running `npm run dev -w @tutorai/web -- --port 4173 --strictPort` (4173 counts as plain web, separate browser storage); if it shows an old build, unregister its service worker once.
 - `scripts/agent/overflow-scan.mjs` — find text that wraps or spills out of buttons/chips on the main screens (EN + HE, 1280/1024px, demo mode) against a running preview.
+- `node scripts/agent/mcp-verify.mjs <binary>` — drive `tutorai mcp` (Claude Desktop connection) over stdio against this computer's real Moodle/Piazza connections, read-only; prints counts and timings only.
+- Settings UI of TutorAI Local without real data: `.claude/launch.json` entry running `node --import tsx e2e-local/start.ts` (port 4399, mock Moodle/Piazza, temp profile); get the open link with a POST to `/control/code` using `e2e-local/.state.json` + `run.json`.

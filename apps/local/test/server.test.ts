@@ -207,6 +207,25 @@ describe("model calls and settings", () => {
     expect((await api("/api/settings", { method: "PUT", body: JSON.stringify({ localModelBase: "http://localhost:11434" }) })).status).toBe(200);
   });
 
+  it("Claude Desktop: connecting turns the switch on and writes the install file; turning off closes it", async () => {
+    process.env.TUTORAI_TEST = "1"; // the file is written but never opened
+    const get = async (path: string, method = "GET") => JSON.parse((await api(path, { method })).body.toString());
+    expect(await get("/api/mcp")).toMatchObject({ available: true, enabled: false });
+    expect((await http(running.port, "/api/mcp/connect", { method: "POST" })).status).toBe(401); // not without the page's token
+    expect(await get("/api/mcp/connect", "POST")).toMatchObject({ enabled: true });
+    const bundle = readFileSync(join(env.config, "mcp", "TutorAI.mcpb"));
+    expect(bundle.subarray(0, 2).toString()).toBe("PK");
+    expect(JSON.parse(readFileSync(join(env.config, "settings.json"), "utf8")).mcpEnabled).toBe(true);
+    expect(await get("/api/mcp/disconnect", "POST")).toMatchObject({ enabled: false });
+    process.env.TUTORAI_MCP = "off";
+    try {
+      expect(await get("/api/mcp")).toMatchObject({ available: false });
+      expect((await api("/api/mcp/connect", { method: "POST" })).status).toBe(404);
+    } finally {
+      delete process.env.TUTORAI_MCP;
+    }
+  });
+
   it("starts ChatGPT sign-in with the loopback callback on 127.0.0.1", async () => {
     const r = JSON.parse((await api("/api/connections/chatgpt/start", { method: "POST" })).body.toString());
     expect(new URL(r.authorizeUrl).searchParams.get("redirect_uri")).toBe(`${origin}/auth/callback`);

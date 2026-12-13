@@ -130,6 +130,37 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
   await expect(page.getByText("מחובר למנוי Claude שלכם דרך Claude Code.")).toBeVisible();
 });
 
+test("Home: one button connects Claude Desktop; Settings turns the connection off", async ({ page }) => {
+  await openApp(page);
+  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("radio", { name: /רק לנסות/ }).click();
+  await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
+  await dismissTip(page);
+  const settings = () => JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { mcpEnabled?: boolean };
+  const bundle = join(state().config, "mcp", "TutorAI.mcpb");
+  expect(existsSync(bundle)).toBe(false);
+
+  // Home: the main card says what Claude will get and where it goes, before the student connects.
+  const home = page.getByTestId("claude-desktop-home");
+  await expect(home.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
+  await home.getByRole("button", { name: "חיבור ל-Claude Desktop" }).click();
+  await expect(home.getByText("פעיל", { exact: true })).toBeVisible();
+  // The switch is on and the install file is written (the test server never opens it).
+  expect(settings().mcpEnabled).toBe(true);
+  expect(readFileSync(bundle).subarray(0, 2).toString()).toBe("PK");
+
+  // Settings shows the same connection, and turns it off.
+  await page.goto("/#/settings");
+  await page.getByRole("tab", { name: "נתונים וגיבוי" }).click();
+  const card = page.getByTestId("claude-desktop");
+  await expect(card.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
+  await card.getByRole("button", { name: "התקנה מחדש ב-Claude" }).click();
+  await expect(card.getByText(/Claude Desktop נפתח עם חלון התקנה|לא מצאנו את Claude Desktop/)).toBeVisible();
+  await card.getByRole("button", { name: "כיבוי" }).click();
+  await expect(card.getByRole("button", { name: "חיבור ל-Claude Desktop" })).toBeVisible();
+  expect(settings().mcpEnabled).toBe(false);
+});
+
 test("other websites can't use the local server", async ({ page }) => {
   await openApp(page);
   // A page on another origin (the mock's) tries to read and to act.

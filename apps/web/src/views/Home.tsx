@@ -4,6 +4,7 @@ import { useEngine } from "../engine.ts";
 import { go, href } from "../router.ts";
 import { Badge, Button, Card, Empty, Field, Modal, inputClass } from "../ui/components.tsx";
 import { t } from "../i18n.tsx";
+import { ClaudeDesktopHome } from "../ui/ClaudeDesktop.tsx";
 import { MoodleHomeButton } from "../ui/Moodle.tsx";
 import { MoodleComingUp } from "../ui/MoodleDeadlines.tsx";
 
@@ -116,6 +117,8 @@ export function Home({ onNewCourse }: { onNewCourse: () => void }) {
           </a>
         ))}
       </div>
+
+      <ClaudeDesktopHome />
 
       <MoodleComingUp />
 

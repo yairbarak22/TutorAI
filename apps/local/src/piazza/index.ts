@@ -18,6 +18,7 @@ import { loadSettings } from "../config.ts";
 import { DataFolder, PathError, TooLargeError } from "../fs/folder.ts";
 import { log } from "../log.ts";
 import { PiazzaHttp, PIAZZA_ORIGIN } from "./http.ts";
+import { sessionLockFile, sessionStamp, withFileLock } from "./lock.ts";
 import { readSession, removeSession, writeSession, type CookieJar, type Session } from "./session.ts";
 
 /**
@@ -63,12 +64,16 @@ const kindOf = (e: unknown): PiazzaErrorKind => (e instanceof PiazzaError ? e.ki
 
 export function createPiazza(opts: PiazzaOptions): PiazzaService {
   const now = opts.now ?? Date.now;
-  const http = new PiazzaHttp({ userAgent: `TutorAI-Local/${opts.version} (+https://github.com/yairbarak22/TutorAI)`, origin: piazzaTestOrigin() ?? PIAZZA_ORIGIN, fetch: opts.fetch, sleep: opts.sleep, now });
+  const http = new PiazzaHttp({ userAgent: `TutorAI-Local/${opts.version} (+https://github.com/yairbarak22/TutorAI)`, origin: piazzaTestOrigin() ?? PIAZZA_ORIGIN, fetch: opts.fetch, sleep: opts.sleep, now, lock: (fn) => withFileLock(sessionLockFile(), fn) });
   const client = new PiazzaClient((path, init) => http.text(init.method, path, init));
   const folder = opts.folder ?? (async () => new DataFolder((await loadSettings()).dataDir));
 
   let session: Session | null = null;
   let loaded = false;
+  /** The saved session file as this process last read or wrote it (null: no file). */
+  let stamp: string | null = null;
+  /** A sign-in is under way here: its cookies exist only in memory, so the file is not consulted. */
+  let connecting = false;
   /** Piazza ended the session since the last sign-in. */
   let ended = false;
   let user: { at: number; value: PiazzaUser } | null = null;
@@ -85,19 +90,45 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
     if (!session || !http.signedIn) return;
     session = { ...session, cookies: Object.fromEntries(jar) };
     await writeSession(session);
+    stamp = await sessionStamp();
   };
 
+  /**
+   * The session as it is saved now. Another TutorAI process on this computer may share it (the
+   * server and `tutorai mcp`, docs/rfc-mcp.md D10): when the file changed since this process last
+   * read or wrote it, its cookies replace ours; when it is gone, the other process signed out or
+   * Piazza ended the session there.
+   */
   async function load(): Promise<Session | null> {
-    if (!loaded) {
-      loaded = true;
-      session = await readSession();
-      if (session) {
-        http.jar = new Map(Object.entries(session.cookies));
-        http.signedIn = true;
-      }
+    if (connecting) return session;
+    const seen = await sessionStamp();
+    if (loaded && seen === stamp) return session;
+    const before = session;
+    const first = !loaded;
+    loaded = true;
+    stamp = seen;
+    session = seen ? await readSession() : null;
+    if (session) {
+      http.jar = new Map(Object.entries(session.cookies));
+      http.signedIn = true;
+      ended = false;
+      if (before && before.userId !== session.userId) forgetCaches();
+    } else if (!first) {
+      http.jar = new Map();
+      http.signedIn = false;
+      ended = !!before || ended;
+      forgetCaches();
+      for (const c of downloads) c.abort();
     }
     return session;
   }
+
+  /** Under the request lock: nobody else can change the file until this request's cookies are saved. */
+  http.beforeRequest = async () => {
+    const had = http.signedIn;
+    await load();
+    if (had && !http.signedIn) throw new PiazzaError("auth", "no_session");
+  };
 
   /** Piazza no longer accepts the session: delete it, so the student signs in again (D4). */
   async function end() {
@@ -108,6 +139,7 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
     forgetCaches();
     for (const c of downloads) c.abort();
     await removeSession();
+    stamp = null;
   }
 
   /** Runs a call that needs the session; an `auth` answer ends it. */
@@ -116,7 +148,8 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
     try {
       return await fn();
     } catch (e) {
-      if (e instanceof PiazzaError && e.kind === "auth") await end();
+      // "no_session": there was nothing to end (never connected, or another process already ended it).
+      if (e instanceof PiazzaError && e.kind === "auth" && e.code !== "no_session") await end();
       throw e;
     }
   }
@@ -160,7 +193,9 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
 
     async connect(email, password) {
       // A new sign-in starts from no cookies at all.
+      connecting = true;
       await removeSession();
+      stamp = null;
       session = null;
       loaded = true;
       http.signedIn = false;
@@ -173,6 +208,7 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
         const u = await client.user();
         session = { userId: u.id, name: u.name, connectedAt: new Date(now()).toISOString(), cookies: Object.fromEntries(http.jar) };
         await writeSession(session);
+        stamp = await sessionStamp();
         user = { at: now(), value: u };
         ended = false;
         return { ok: true };
@@ -184,6 +220,8 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
         // Only the kind: the email and password never reach the log.
         if (!(e instanceof PiazzaError)) log("warn", `piazza sign-in failed: ${e instanceof Error ? e.name : "error"}`);
         return { ok: false, kind: kind === "auth" ? "invalid_login" : kind };
+      } finally {
+        connecting = false;
       }
     },
 
@@ -196,6 +234,7 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
       http.jar = new Map();
       forgetCaches();
       await removeSession();
+      stamp = null;
     },
 
     async courses() {
@@ -300,6 +339,7 @@ export function createPiazza(opts: PiazzaOptions): PiazzaService {
       http.jar = new Map();
       forgetCaches();
       await removeSession();
+      stamp = null;
     },
   };
 }

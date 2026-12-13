@@ -8,6 +8,7 @@ import { PLAN_MODEL_PREFIX } from "@tutorai/local-api";
 import { ConnectionPicker, type Choice } from "../ui/ConnectionPicker.tsx";
 import { ModelPicker } from "../ui/ModelPicker.tsx";
 import { priceOf } from "../platform/models.ts";
+import { ClaudeDesktopRows } from "../ui/ClaudeDesktop.tsx";
 import { LocalComputerRows } from "../ui/LocalComputer.tsx";
 import { MoodleSettingsRows } from "../ui/Moodle.tsx";
 import { PiazzaSettingsRows } from "../ui/Piazza.tsx";
@@ -217,6 +218,7 @@ export function Settings() {
           {local && <LocalComputerRows folderLabel={engine.root.files.label} />}
           {local && <MoodleSettingsRows />}
           {local && <PiazzaSettingsRows />}
+          {local && <ClaudeDesktopRows />}
           {!local && <Row
             title={t("מיקום השמירה", "Storage location")}
             desc={

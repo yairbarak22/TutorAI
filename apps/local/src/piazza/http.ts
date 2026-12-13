@@ -6,7 +6,8 @@ import { applySetCookie, cookieHeader, type CookieJar } from "./session.ts";
  * The ONLY code in TutorAI Local that contacts Piazza (docs/rfc-piazza.md §5, D5, D7). It allows
  * piazza.com and a few paths, keeps the session cookies (updated after every response, D3), sends
  * them to piazza.com only, runs one request at a time with a pause between them, and never follows
- * a redirect.
+ * a redirect. Another TutorAI process may share the session (`tutorai mcp`): each request is made
+ * under `lock`, after `beforeRequest` brought the cookies up to date (docs/rfc-mcp.md D10).
  */
 
 export const PIAZZA_ORIGIN = "https://piazza.com";
@@ -48,6 +49,8 @@ export interface PiazzaHttpOptions {
   fetch?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** Holds the computer-wide session lock around one request and the saving of its cookies. */
+  lock?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 export interface TextAnswer {
@@ -64,6 +67,8 @@ export class PiazzaHttp {
   signedIn = false;
   /** Called after every response that changed a cookie, before the next request starts (D3). */
   onCookies: (jar: CookieJar) => Promise<void> = async () => {};
+  /** Called under the lock, right before a request is built: the place to pick up a session another process saved. */
+  beforeRequest: () => Promise<void> = async () => {};
 
   private queue: Promise<unknown> = Promise.resolve();
   private lastAt = 0;
@@ -92,26 +97,32 @@ export class PiazzaHttp {
   }
 
   private async send(method: "GET" | "POST", path: string, init: { body?: string; headers?: Record<string, string> }, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
-    if (!allowedRequest(method, path, this.signedIn)) throw new PiazzaError("forbidden", "address");
     const url = new URL(path, this.o.origin ?? PIAZZA_ORIGIN).toString();
     const timeout = AbortSignal.timeout(timeoutMs);
     const merged = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const doFetch = this.o.fetch ?? piazzaTransport();
+    const lock = this.o.lock ?? (<T>(fn: () => Promise<T>) => fn());
     for (let attempt = 0; ; attempt++) {
-      const headers: Record<string, string> = { ...init.headers, "user-agent": this.o.userAgent };
-      const cookies = cookieHeader(this.jar, this.now());
-      if (cookies) headers.cookie = cookies;
-      // Piazza's API takes the session id as its CSRF token (P1).
-      const sessionId = this.jar.get("session_id")?.value;
-      if (method === "POST" && sessionId) headers["csrf-token"] = sessionId;
-      let res: Response;
-      try {
-        res = await doFetch(url, { method, body: init.body, headers, redirect: "manual", signal: merged });
-      } catch (e) {
-        if (signal?.aborted) throw e;
-        throw new PiazzaError("network", timeout.aborted ? "timeout" : "offline");
-      }
-      if (applySetCookie(this.jar, res.headers.getSetCookie?.() ?? [], this.now())) await this.onCookies(this.jar);
+      // Held until the answer's cookies are saved; the body is read after it is released.
+      const res = await lock(async () => {
+        await this.beforeRequest();
+        if (!allowedRequest(method, path, this.signedIn)) throw new PiazzaError("forbidden", "address");
+        const headers: Record<string, string> = { ...init.headers, "user-agent": this.o.userAgent };
+        const cookies = cookieHeader(this.jar, this.now());
+        if (cookies) headers.cookie = cookies;
+        // Piazza's API takes the session id as its CSRF token (P1).
+        const sessionId = this.jar.get("session_id")?.value;
+        if (method === "POST" && sessionId) headers["csrf-token"] = sessionId;
+        let answer: Response;
+        try {
+          answer = await doFetch(url, { method, body: init.body, headers, redirect: "manual", signal: merged });
+        } catch (e) {
+          if (signal?.aborted) throw e;
+          throw new PiazzaError("network", timeout.aborted ? "timeout" : "offline");
+        }
+        if (applySetCookie(this.jar, answer.headers.getSetCookie?.() ?? [], this.now())) await this.onCookies(this.jar);
+        return answer;
+      });
       if (res.status === 429 || res.status === 503) {
         await res.body?.cancel().catch(() => {});
         if (attempt >= RETRY_WAITS_MS.length) throw new PiazzaError("blocked", `http${res.status}`);

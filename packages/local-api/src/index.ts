@@ -96,8 +96,21 @@ export const Settings = z.object({
   moodleEnabled: z.boolean().optional(),
   /** Overrides the built-in default for the Piazza connection (docs/rfc-piazza.md §8). */
   piazzaEnabled: z.boolean().optional(),
+  /** The student let Claude read Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md D8). Off until they connect. */
+  mcpEnabled: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
+/** Claude Desktop reading Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md). */
+export const McpStatus = z.object({
+  /** False when TUTORAI_MCP=off: the card is hidden. */
+  available: z.boolean(),
+  /** The student's switch. While it is off, Claude gets nothing. */
+  enabled: z.boolean(),
+  /** A best guess: is Claude Desktop installed on this computer? */
+  claudeDesktop: z.boolean(),
+});
+export type McpStatus = z.infer<typeof McpStatus>;
+
 export const SettingsPatch = Settings.partial();
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
 
