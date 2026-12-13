@@ -138,7 +138,8 @@ test("Home: one button connects Claude Desktop; Settings turns the connection of
   await dismissTip(page);
   const settings = () => JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { mcpEnabled?: boolean };
   const bundle = join(state().config, "mcp", "TutorAI.mcpb");
-  expect(existsSync(bundle)).toBe(false);
+  // The same server serves every browser project: start without an install file from an earlier run.
+  rmSync(bundle, { force: true });
 
   // Home: the main card says what Claude will get and where it goes, before the student connects.
   const home = page.getByTestId("claude-desktop-home");

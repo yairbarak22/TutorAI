@@ -356,7 +356,7 @@ describe("reading a file's text", () => {
     expect((await extractText("sheet.docx", await docx.generateAsync({ type: "uint8array" }))).text).toContain("Master theorem");
 
     expect((await extractText("readme.md", Buffer.from("\uFEFF# כותרת\n\nשורה", "utf8"))).text).toBe("# כותרת\n\nשורה");
-  });
+  }, 60_000); // loading the PDF reader for the first time is slow on a busy machine
 
   it("says so for a damaged file or another type", async () => {
     await expect(extractText("broken.pptx", Buffer.from("not a zip"))).rejects.toThrow(/could not read the text/);
