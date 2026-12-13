@@ -1,0 +1,86 @@
+# RFC: Connect Claude Desktop to the student's Moodle and Piazza
+
+Status: draft. Scope: `apps/local` (a new `tutorai mcp` command and one small change to the Piazza
+session), `packages/local-api`, a card on the web app's Home and a row in its Settings.
+
+## 1. What and why
+
+A student who uses Claude Desktop (or Claude Code) wants Claude to read their course material:
+"what's new in Algorithms this week?", "summarise lecture 7", "what do I have to hand in?".
+TutorAI Local already holds a read-only connection to the student's Moodle and Piazza. This RFC
+exposes that connection to Claude as a local **MCP server**, installed in one click.
+
+Claude gets a **pipe, not a catalogue**: the live list of courses, files, recordings and deadlines,
+and any file as it is. Nothing TutorAI analysed (`tutorai.db`) is exposed. Claude does its own
+reading.
+
+## 2. Facts
+
+| # | Fact | Source |
+|---|---|---|
+| M1 | Claude Desktop installs a local MCP server from a `.mcpb` file (a zip with `manifest.json`); it opens the file type itself (`.mcpb`, `.dxt`) and ships its own Node.js for `"type": "node"` servers. | MCPB manifest spec 0.3; Claude Desktop's `Info.plist` |
+| M2 | A local MCP server speaks JSON-RPC 2.0 over stdin/stdout, one JSON object per line. Claude Desktop starts the process and keeps it while the app runs. | MCP spec, stdio transport |
+| M3 | Every Moodle and Piazza call TutorAI needs (courses, contents, recordings, deadlines, download) already runs in TutorAI Local without the browser. | `apps/local/src/moodle/index.ts`, `apps/local/src/piazza/index.ts` |
+| M4 | The text extraction (`packages/core/src/ingest/parsers.ts`) runs in Node, including PDF with `pdfjs-dist/legacy` and its worker loaded in-process. pdfjs prints warnings with `console.log`. | Spike: 110-page PDF, 18,723 characters |
+| M6 | A PDF returned inside a tool result (an embedded resource) is not reliably passed to the model by Claude Desktop: reports of it being dropped or refused. A file on disk can be opened by Claude wherever it has file access (Cowork, Claude Code, a filesystem extension). | Public bug reports, December 2026; not in Anthropic's documentation |
+| M5 | Piazza changes the `piazza_session` cookie on every response (rfc-piazza P6). Two processes that each keep their own copy can send a stale one. | rfc-piazza.md |
+
+## 3. Decisions
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **`tutorai mcp`: a stdio MCP server inside the existing binary.** No port, no HTTP, nothing listens. It works while TutorAI's own server is stopped. | M2. No new localhost surface. |
+| D2 | **Live and read-only.** Each tool calls Moodle or Piazza through the existing services. It never reads or writes `tutorai.db`, and in the data folder it writes only under `Claude/` (D5). | The student asked for current data, and the browser owns `tutorai.db`. |
+| D3 | **The existing transport files stay the only ones that touch the network.** `tutorai mcp` adds no `fetch`. Moodle goes through `moodle/http.ts`, Panopto through `moodle/panopto.ts`, Piazza through `piazza/http.ts`, with their allowlists unchanged. | Keeps the pinned rule of rfc-moodle and rfc-piazza. |
+| D4 | **Secrets stay in the process.** The Moodle token and the Piazza cookies are read from `~/.tutorai` as before and are never part of a tool result, an error message or the log. Tool results carry names, dates, sizes and file text only. | Same rule as for the browser. |
+| D5 | **Claude gets the file itself.** `get_file` downloads a file (through `~/.tutorai/mcp/tmp-<pid>-…`), saves it as `<data folder>/Claude/<course>/<hash>-<name>` and returns that path; Claude opens it with its own file access and reads it whole, with figures and formulas. TutorAI extracts nothing. A file asked for again is not downloaded again while it is still there. Only files the student's Claude asked for are saved; the student can delete the folder at any time. Left-over temporary folders older than a day are removed at start. | The student's decision: Claude analyses the material itself. M6: a path is the dependable way to hand a file over. |
+| D6 | **Text as a fallback.** Where Claude cannot open a file from the computer (a plain chat without file access), `read_file` returns the file's text instead: PDF, PPTX, DOCX, TXT, Markdown and Panopto transcripts, extracted locally without a model, up to 60,000 characters from an offset, with page or slide marks. That copy is deleted after reading; the text stays in memory for the life of the process. A scanned PDF yields little or no text; the result says so. Videos are never downloaded. | Without it the connection would be useless in a plain chat. |
+| D7 | **Hand-written protocol, no new dependency.** `initialize`, `ping`, `tools/list`, `tools/call`. About 100 lines, tested. | Small core; no supply-chain addition to a binary that holds tokens. |
+| D8 | **A switch the student owns.** A setting `mcpEnabled`, turned on by the Connect button. While it is off every tool answers "turned off in TutorAI". `TUTORAI_MCP=off` disables it whatever the setting says (`on` enables it, for trying it out). | The student can cut the pipe without touching Claude Desktop. |
+| D9 | **One click.** The main card on Home (and a row in Settings → Data) → "Connect to Claude Desktop" writes `~/.tutorai/mcp/TutorAI.mcpb` and opens it; Claude Desktop shows its own install dialog. The bundle holds a manifest and a 15-line Node launcher that runs the installed `tutorai mcp`, so the bundle never needs an update. | M1. Consent happens twice: the button, and Claude's dialog. |
+| D10 | **The Piazza session is shared safely between processes.** Every Piazza request runs under a lock file (`~/.tutorai/piazza/session.lock`) and first re-reads `session.json` when it changed on disk. | M5. Both the server and `tutorai mcp` may be running. |
+
+## 4. Tools
+
+All are read-only (`readOnlyHint`). Ids are opaque strings from the listings.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `list_courses` | | Every course of every connected Moodle site and of Piazza: `course` id, name, source. |
+| `list_files` | `course`, `refresh?` | The course's files by section: `file` key, name, section, size, modified, whether it is readable. Plus counts of what is not a file (links, pages). |
+| `list_recordings` | `course` | Moodle only: Panopto lectures, and whether each has a transcript. |
+| `get_file` | `course`, `file` | Saves the file (or transcript) in the data folder under `Claude/` and returns its path. |
+| `read_file` | `course`, `file`, `offset?` | Fallback: the text of a file or transcript, in pages. |
+| `list_deadlines` | `course?` | Moodle only: assignments and events with due dates and submission status. |
+
+Course ids: `moodle:<course id>@<site without the scheme>` and `piazza:<network id>`. A tool accepts
+only ids that the student's own listing contains (the services already enforce this: a file is
+picked by key from what Moodle or Piazza listed, never by address).
+
+## 5. Security and privacy
+
+- **What leaves the computer.** What Claude reads (a tool's answer, or a saved file it opens) goes
+  to Anthropic under the student's own Claude account, like anything typed into Claude. TutorAI
+  sends nothing anywhere else and has no server. The card says this before the student connects.
+- **Saved files.** `get_file` writes only to `<data folder>/Claude/<course>/`, with names made safe
+  (no path separators, no leading dots). The path it returns is on the student's own computer and
+  holds no token.
+- **Who can start it.** Any program running as the student could already read `~/.tutorai/moodle`
+  (accepted risk in SECURITY.md); `tutorai mcp` adds no new access. It runs only when a client the
+  student configured starts it.
+- **Untrusted content.** File text and names come from Moodle and Piazza. The server only reads;
+  no tool writes, deletes, sends or opens anything.
+- **stdout carries the protocol only.** `console.log` is pointed at stderr before anything else
+  loads (M4); the log file rules (`log.ts`) are unchanged.
+- **Read-only towards Moodle and Piazza**, as today.
+
+## 6. Out of scope
+
+Anything from `tutorai.db` (analysed sections, lecture pages, mistakes, chats); OCR of scanned
+files; videos; writing to Moodle or Piazza; a remote (URL) connector, which would need a server.
+
+## 7. Tests
+
+Protocol (handshake, unknown method, bad JSON); each tool against the mock Moodle and mock Piazza;
+a file handed over byte for byte and not downloaded twice; the off switch; secrets never in a result; the bundle's manifest and launcher; two Piazza services
+sharing one session file; the existing "only the transport files may fetch" pins still pass.

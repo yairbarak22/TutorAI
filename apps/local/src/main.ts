@@ -21,6 +21,7 @@ const HELP = `TutorAI ${VERSION}
   tutorai             Open TutorAI in your browser (starts it if needed)
   tutorai stop        Stop TutorAI
   tutorai doctor      Show diagnostics (for support)
+  tutorai mcp         Let Claude Desktop read your Moodle and Piazza (started by Claude, not by you)
   tutorai uninstall   Remove TutorAI from this computer (your data folder is kept)
   tutorai --version
 `;
@@ -128,6 +129,9 @@ async function main(argv: string[]) {
       return doctor();
     case "moodle-link":
       return moodleLink(rest);
+    case "mcp":
+      // Loaded only here: the other commands never pay for the file readers.
+      return (await import("./mcp/index.ts")).runMcp();
     case "uninstall":
       installNetPolicy();
       return uninstall();

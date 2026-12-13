@@ -10,10 +10,13 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
+    "@tutorai/core": "0.1.0",
     "@tutorai/local-api": "0.1.0",
     "@tutorai/moodle": "0.1.0",
     "@tutorai/piazza": "0.1.0",
     "jose": "^6.0.0",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "4.10.38",
     "zod": "^4.1.0"
   },
   "devDependencies": {

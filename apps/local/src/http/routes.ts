@@ -35,6 +35,9 @@ import { rm } from "node:fs/promises";
 import { DataFolder, PathError, browse, prepareFolder } from "../fs/folder.ts";
 import { log } from "../log.ts";
 import { openPath } from "../open-path.ts";
+import { claudeDesktopFound, openBundle } from "../mcp/bundle.ts";
+import { mcpAvailable } from "../mcp/names.ts";
+import { describeTools } from "../mcp/tools.ts";
 import type { Semaphore, Services } from "../providers/types.ts";
 import { HttpError, json, ndjson, readBody, readJson, send, type Route } from "./server.ts";
 import { BASE_HEADERS, type Security } from "./security.ts";
@@ -107,6 +110,7 @@ const piazzaError = (e: unknown): never => {
 
 export function buildRoutes(ctx: AppContext): Route[] {
   const { security, services, moodle, piazza } = ctx;
+  const mcpStatus = async () => ({ available: mcpAvailable(), enabled: (await loadSettings()).mcpEnabled === true, claudeDesktop: claudeDesktopFound() });
   const piazzaOn = async () => {
     if (!(await piazza.enabled())) throw new HttpError(403, "The Piazza connection is turned off", "unavailable");
   };
@@ -642,6 +646,30 @@ export function buildRoutes(ctx: AppContext): Route[] {
           if (u.protocol !== "http:" || !okHost || Number(u.port || 80) === security.port) throw new HttpError(400, "The model server must be on this computer");
         }
         json(res, 200, await saveSettings(patch));
+      },
+    },
+
+    /* ---------- Claude Desktop (docs/rfc-mcp.md) ---------- */
+    { method: "GET", path: "/api/mcp", kind: "api", handler: async (_q, res) => json(res, 200, await mcpStatus()) },
+    {
+      // Turns the switch on and hands Claude Desktop the file that installs `tutorai mcp` (D8, D9).
+      method: "POST",
+      path: "/api/mcp/connect",
+      kind: "api",
+      handler: async (_q, res) => {
+        if (!mcpAvailable()) return json(res, 404, { error: "Not found" });
+        await saveSettings({ mcpEnabled: true });
+        await openBundle(describeTools());
+        json(res, 200, await mcpStatus());
+      },
+    },
+    {
+      method: "POST",
+      path: "/api/mcp/disconnect",
+      kind: "api",
+      handler: async (_q, res) => {
+        await saveSettings({ mcpEnabled: false });
+        json(res, 200, await mcpStatus());
       },
     },
 

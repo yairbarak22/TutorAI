@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -218,6 +218,36 @@ describe("rules", () => {
   it("keeps Piazza secrets out of the log", () => {
     const out = redact('cookie: session_id=SID123; piazza_session=PS456; last_piaz_user=LPU789 CSRF-Token: SID123 {"email":"a@b.c","pass":"hunter2"}');
     for (const secret of ["SID123", "PS456", "LPU789", "hunter2"]) expect(out).not.toContain(secret);
+  });
+
+  it("two TutorAI processes share one session: each picks up the cookies the other saved (rfc-mcp D10)", async () => {
+    expect(await piazza.connect(mock.email, mock.password)).toEqual({ ok: true });
+    // A second service stands for `tutorai mcp` running next to the server.
+    const other = service();
+    expect((await other.courses()).length).toBe(2);
+    // Each call changes piazza_session; the mock accepts only the newest value.
+    expect((await piazza.contents(NET, true)).files.length).toBeGreaterThan(0);
+    expect((await other.contents(NET, true)).files.length).toBeGreaterThan(0);
+    expect((await download("res001", [], other)).at(-1)).toMatchObject({ type: "done" });
+    expect((await download("res002")).at(-1)).toMatchObject({ type: "done" });
+    await Promise.all([piazza.contents(NET, true), other.contents(NET, true), piazza.courses(), other.courses()]);
+    expect(existsSync(`${paths().piazzaSession}.lock`)).toBe(false);
+
+    // A sign-out in one is seen by the other, which does not bring the session back.
+    await piazza.disconnect();
+    await expect(other.courses()).rejects.toMatchObject({ kind: "auth" });
+    expect(await readSession()).toBeNull();
+    // A new sign-in in one is picked up by the other.
+    expect(await piazza.connect(mock.email, mock.password)).toEqual({ ok: true });
+    expect((await other.courses()).length).toBe(2);
+    expect((await piazza.courses()).length).toBe(2);
+  });
+
+  it("a session lock left by a process that is gone is taken over", async () => {
+    expect(await piazza.connect(mock.email, mock.password)).toEqual({ ok: true });
+    writeFileSync(`${paths().piazzaSession}.lock`, "999999 deadbeef");
+    expect((await piazza.courses()).length).toBe(2);
+    expect(existsSync(`${paths().piazzaSession}.lock`)).toBe(false);
   });
 
   it("only the Piazza transport file may use the unguarded fetch for Piazza", () => {

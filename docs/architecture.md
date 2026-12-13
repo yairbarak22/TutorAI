@@ -147,6 +147,24 @@ piazza.com (logic/api, the course's resources page, class_profile/get_resource)
 - The password is sent once and never stored. When Piazza ends the session, TutorAI deletes it and asks the student to sign in again.
 - **Design:** [rfc-piazza.md](rfc-piazza.md). **For students:** [piazza.md](piazza.md).
 
+## Claude Desktop connection
+
+Optional: the student lets Claude Desktop read their Moodle and Piazza. Claude Desktop starts `tutorai mcp` itself (a local MCP server on stdin/stdout), so TutorAI's own server does not have to be running.
+
+```
+Claude Desktop ──stdin/stdout (MCP)──► tutorai mcp: mcp/protocol.ts   JSON-RPC: initialize, tools/list, tools/call
+                                                    mcp/tools.ts      list_courses, list_files, list_recordings, get_file, read_file, list_deadlines
+                                                    mcp/index.ts      get_file: the file as it is → <data folder>/Claude/<course>/
+                                                    mcp/extract.ts    read_file (fallback): file → text on this computer (the app's parsers, no model)
+                                                         │ the same services the server uses
+                                                         ▼
+                                       moodle/index.ts, piazza/index.ts ──► Moodle, Panopto, Piazza (read-only)
+```
+
+- A live pipe, not a catalogue: nothing from `tutorai.db` is exposed. Claude gets a file as a file (saved under `Claude/` in the data folder) and reads it itself.
+- Off until the student presses **Connect to Claude Desktop** on Home or in Settings, which writes a small install file (`TutorAI.mcpb`) and opens it in Claude Desktop.
+- **Design:** [rfc-mcp.md](rfc-mcp.md). **For students:** [claude-desktop.md](claude-desktop.md).
+
 ## Data model
 
 Tables in `packages/core/src/db/schema.ts`:

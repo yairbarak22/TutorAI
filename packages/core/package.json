@@ -1,5 +1,5 @@
 { "name": "@tutorai/core", "version": "0.1.0", "type": "module", "license": "Apache-2.0",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./parsers": "./src/ingest/parsers.ts" },
   "dependencies": {
     "@tutorai/sdk": "0.1.0", "@anthropic-ai/sdk": "^1.14.0", "zod": "^4.1.0",
     "sql.js": "^1.13.0", "jszip": "^3.10.1", "minisearch": "^7.2.0",

@@ -9,6 +9,7 @@ import {
   LLMEvent,
   LoginStarted,
   Logout,
+  McpStatus,
   Settings,
   UpdateStatus,
   type LLMRequest,
@@ -164,6 +165,10 @@ export const localApi = {
   folder: () => getJson(Folder, "/api/fs/folder"),
   setFolder: (path: string) => getJson(Folder, "/api/fs/folder", jsonInit("PUT", { path })),
   browse: (path?: string) => getJson(Browse, `/api/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ""}`),
+
+  mcp: () => getJson(McpStatus, "/api/mcp"),
+  mcpConnect: () => getJson(McpStatus, "/api/mcp/connect", { method: "POST" }),
+  mcpDisconnect: () => getJson(McpStatus, "/api/mcp/disconnect", { method: "POST" }),
 
   update: () => getJson(UpdateStatus, "/api/update"),
   /** True once the server answers again (after a restart). */
