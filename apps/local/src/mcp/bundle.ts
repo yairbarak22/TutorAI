@@ -37,17 +37,33 @@ export function bundleManifest(version: string, tools: Pick<Tool, "name" | "desc
   };
 }
 
-/** The launcher: plain CommonJS, no dependencies. `command` is this installation of TutorAI. */
+/**
+ * The launcher: plain CommonJS, no dependencies. `command` is this installation of TutorAI.
+ *
+ * It copies the messages itself instead of letting TutorAI inherit its stdin and stdout: Claude
+ * Desktop runs the launcher in its built-in Node, where `process.stdin` and `process.stdout` are
+ * stand-ins fed by messages and the real stdin is closed. A child that inherited that would see
+ * its input end at once and exit (docs/rfc-mcp.md M7).
+ */
 export function bundleLauncher(command: { file: string; args: string[] }): string {
   return `// Starts the TutorAI installed on this computer as a local MCP server (tutorai mcp)
-// and passes stdin and stdout through. Made by TutorAI; see docs/rfc-mcp.md.
+// and copies the messages between Claude and it. Made by TutorAI; see docs/rfc-mcp.md.
 const { spawn } = require("node:child_process");
-const child = spawn(${JSON.stringify(command.file)}, ${JSON.stringify([...command.args, "mcp"])}, { stdio: "inherit", windowsHide: true });
+const child = spawn(${JSON.stringify(command.file)}, ${JSON.stringify([...command.args, "mcp"])}, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
 child.on("error", (e) => {
   console.error("TutorAI could not be started (" + e.message + "). Is TutorAI still installed? Connect again from TutorAI's Settings.");
   process.exit(1);
 });
+child.stdin.on("error", () => {}); // TutorAI has already stopped
+process.stdin.on("data", (chunk) => child.stdin.write(chunk));
+process.stdin.on("end", () => child.stdin.end());
+// As text, so a letter is never cut in two between chunks.
+child.stdout.setEncoding("utf8");
+child.stdout.on("data", (text) => process.stdout.write(text));
+child.stderr.setEncoding("utf8");
+child.stderr.on("data", (text) => process.stderr.write(text));
 child.on("exit", (code) => process.exit(code === null ? 1 : code));
+process.on("exit", () => child.kill());
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 `;
 }
