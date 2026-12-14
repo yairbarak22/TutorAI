@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -378,6 +378,26 @@ describe("the Claude Desktop bundle", () => {
     expect(launcher).toBe(bundleLauncher({ file: "/Users/someone/.local/bin/tutorai", args: [] }));
     expect(launcher).toContain(`spawn("/Users/someone/.local/bin/tutorai", ["mcp"]`);
   });
+
+  it("the launcher works in Claude Desktop's built-in Node, where stdin and stdout are not real pipes", async () => {
+    // The real command behind the launcher, started by a stand-in for Claude Desktop's host.
+    const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
+    const launcher = join(env.root, "launcher.cjs");
+    writeFileSync(launcher, bundleLauncher({ file: process.execPath, args: ["--import", "tsx", main] }));
+    const host = fileURLToPath(new URL("./claude-desktop-host.cjs", import.meta.url));
+    const lines = [rpc(0, "initialize", { protocolVersion: PROTOCOL_VERSIONS[0], capabilities: {} }), rpc(1, "tools/list")];
+    // Real stdin closed, as in Claude Desktop.
+    const child = spawn(process.execPath, [host, launcher, "2"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, TUTORAI_CONFIG_DIR: env.config, HOST_LINES: JSON.stringify(lines) } });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    await new Promise((r) => child.on("close", r));
+    const got = JSON.parse(out) as { why: string; lines: string[] };
+    expect(got.why).toBe("answered");
+    const messages = got.lines.map((l) => JSON.parse(l));
+    expect(messages.map((m) => m.id)).toEqual([0, 1]);
+    expect(messages[0].result.serverInfo.name).toBe("tutorai");
+    expect(messages[1].result.tools).toHaveLength(6);
+  }, 30_000);
 
   it("quotes an awkward install path safely", () => {
     const launcher = bundleLauncher({ file: `C:\\Users\\O'Neil "x"\\TutorAI\\tutorai.exe`, args: [] });

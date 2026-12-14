@@ -24,6 +24,8 @@ reading.
 | M4 | The text extraction (`packages/core/src/ingest/parsers.ts`) runs in Node, including PDF with `pdfjs-dist/legacy` and its worker loaded in-process. pdfjs prints warnings with `console.log`. | Spike: 110-page PDF, 18,723 characters |
 | M6 | A PDF returned inside a tool result (an embedded resource) is not reliably passed to the model by Claude Desktop: reports of it being dropped or refused. A file on disk can be opened by Claude wherever it has file access (Cowork, Claude Code, a filesystem extension). | Public bug reports, December 2026; not in Anthropic's documentation |
 | M5 | Piazza changes the `piazza_session` cookie on every response (rfc-piazza P6). Two processes that each keep their own copy can send a stale one. | rfc-piazza.md |
+| M7 | Claude Desktop runs a `node` extension in its built-in Node (an Electron utility process) unless the manifest names a Node version: the real stdin is closed, and `process.stdin` / `process.stdout` are stand-ins fed by messages. A child process that inherits stdio there sees its input end at once. | Claude Desktop's log ("Using UtilityProcess for extension") and a failed start of TutorAI 0.2.23's extension, December 2026 |
+| M8 | Claude Duet (Anthropic's separate app) cannot use this connection. Its Connections list holds the connectors of the Claude account, and a custom connector is a remote MCP server that Anthropic's cloud contacts over `https`, so it cannot reach a server on the student's computer. Claude Desktop does announce a local extension's tools to the account's device bridge, but Duet's chat did not list or call them. | Anthropic's connector docs; Claude Duet's own settings text; a test on a Mac with the working extension, December 2026: no call reached TutorAI |
 
 ## 3. Decisions
 
@@ -37,7 +39,7 @@ reading.
 | D6 | **Text as a fallback.** Where Claude cannot open a file from the computer (a plain chat without file access), `read_file` returns the file's text instead: PDF, PPTX, DOCX, TXT, Markdown and Panopto transcripts, extracted locally without a model, up to 60,000 characters from an offset, with page or slide marks. That copy is deleted after reading; the text stays in memory for the life of the process. A scanned PDF yields little or no text; the result says so. Videos are never downloaded. | Without it the connection would be useless in a plain chat. |
 | D7 | **Hand-written protocol, no new dependency.** `initialize`, `ping`, `tools/list`, `tools/call`. About 100 lines, tested. | Small core; no supply-chain addition to a binary that holds tokens. |
 | D8 | **A switch the student owns.** A setting `mcpEnabled`, turned on by the Connect button. While it is off every tool answers "turned off in TutorAI". `TUTORAI_MCP=off` disables it whatever the setting says (`on` enables it, for trying it out). | The student can cut the pipe without touching Claude Desktop. |
-| D9 | **One click.** The main card on Home (and a row in Settings → Data) → "Connect to Claude Desktop" writes `~/.tutorai/mcp/TutorAI.mcpb` and opens it; Claude Desktop shows its own install dialog. The bundle holds a manifest and a 15-line Node launcher that runs the installed `tutorai mcp`, so the bundle never needs an update. | M1. Consent happens twice: the button, and Claude's dialog. |
+| D9 | **One click.** The main card on Home (and a row in Settings → Data) → "Connect to Claude Desktop" writes `~/.tutorai/mcp/TutorAI.mcpb` and opens it; Claude Desktop shows its own install dialog. The bundle holds a manifest and a 15-line Node launcher that runs the installed `tutorai mcp`, so the bundle never needs an update. | M1. Consent happens twice: the button, and Claude's dialog. The launcher copies the messages between `process.stdin` / `process.stdout` and TutorAI itself; it does not let TutorAI inherit them (M7). |
 | D10 | **The Piazza session is shared safely between processes.** Every Piazza request runs under a lock file (`~/.tutorai/piazza/session.lock`) and first re-reads `session.json` when it changed on disk. | M5. Both the server and `tutorai mcp` may be running. |
 
 ## 4. Tools
@@ -78,9 +80,11 @@ picked by key from what Moodle or Piazza listed, never by address).
 
 Anything from `tutorai.db` (analysed sections, lecture pages, mistakes, chats); OCR of scanned
 files; videos; writing to Moodle or Piazza; a remote (URL) connector, which would need a server.
+Claude Duet, for the same reason (M8): it only takes remote connectors.
 
 ## 7. Tests
 
 Protocol (handshake, unknown method, bad JSON); each tool against the mock Moodle and mock Piazza;
-a file handed over byte for byte and not downloaded twice; the off switch; secrets never in a result; the bundle's manifest and launcher; two Piazza services
+a file handed over byte for byte and not downloaded twice; the off switch; the launcher under a stand-in for
+Claude Desktop's built-in Node (closed stdin, stand-in streams); secrets never in a result; the bundle's manifest and launcher; two Piazza services
 sharing one session file; the existing "only the transport files may fetch" pins still pass.
