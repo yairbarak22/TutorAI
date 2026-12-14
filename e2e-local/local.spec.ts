@@ -130,7 +130,7 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
   await expect(page.getByText("מחובר למנוי Claude שלכם דרך Claude Code.")).toBeVisible();
 });
 
-test("Home: one button connects Claude Desktop; Settings turns the connection off", async ({ page }) => {
+test("Home: the Claude card walks through the steps and connects Claude Desktop; Settings turns the connection off", async ({ page }) => {
   await openApp(page);
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
@@ -144,8 +144,23 @@ test("Home: one button connects Claude Desktop; Settings turns the connection of
   // Home: the main card says what Claude will get and where it goes, before the student connects.
   const home = page.getByTestId("claude-desktop-home");
   await expect(home.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
+  // Nothing is connected yet: the card shows the steps, each with its own button.
+  await expect(home.getByTestId("claude-step-moodle").getByRole("button", { name: "חיבור Moodle" })).toBeVisible();
+  await expect(home.getByTestId("claude-step-claude").getByRole("button", { name: "חיבור ל-Claude Desktop" })).toBeVisible();
+  // Piazza from the card: only the sign-in, no course picking.
+  await home.getByTestId("claude-step-piazza").getByRole("button", { name: "חיבור Piazza" }).click();
+  const piazza = page.getByRole("dialog", { name: "חיבור ל-Piazza" });
+  await piazza.getByLabel("אימייל").fill("student@example.edu");
+  await piazza.getByLabel("סיסמה").fill("correct horse battery");
+  await piazza.getByRole("button", { name: "התחברות" }).click();
+  await piazza.getByRole("button", { name: "לבחירת קורסים" }).click();
+  await expect(piazza).toHaveCount(0);
+  await expect(home.getByTestId("claude-step-piazza").getByText("מחובר", { exact: true })).toBeVisible();
   await home.getByRole("button", { name: "חיבור ל-Claude Desktop" }).click();
   await expect(home.getByText("פעיל", { exact: true })).toBeVisible();
+  // Connected, with something to read: the steps give way to a short status line.
+  await expect(home.getByTestId("claude-sources").getByText("Piazza מחובר")).toBeVisible();
+  await expect(home.getByTestId("claude-sources").getByRole("button", { name: "חיבור Moodle" })).toBeVisible();
   // The switch is on and the install file is written (the test server never opens it).
   expect(settings().mcpEnabled).toBe(true);
   expect(readFileSync(bundle).subarray(0, 2).toString()).toBe("PK");

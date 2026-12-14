@@ -10,8 +10,10 @@ Claude gets the same, current view you would see on Moodle or Piazza yourself. I
 
 ## How to connect
 
-1. Connect Moodle and/or Piazza in TutorAI, if you haven't yet ([Moodle](moodle.md), [Piazza](piazza.md)).
-2. On the home page press **Connect to Claude Desktop** (the same button is in **Settings → Data**).
+The card **Your Moodle and Piazza inside Claude** on the home page shows the steps, each with its own button:
+
+1. **Connect Moodle** and/or **Connect Piazza**, if you haven't yet ([Moodle](moodle.md), [Piazza](piazza.md)). A step you already did is marked as connected.
+2. Press **Connect to Claude Desktop** (the same button is in **Settings → Data**).
 3. Claude Desktop opens with an install window. Press **Install**.
 
 That's all. In a new chat, ask Claude about your courses. The first time Claude uses a TutorAI tool it asks for your permission.
