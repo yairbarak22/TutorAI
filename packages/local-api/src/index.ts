@@ -96,18 +96,26 @@ export const Settings = z.object({
   moodleEnabled: z.boolean().optional(),
   /** Overrides the built-in default for the Piazza connection (docs/rfc-piazza.md §8). */
   piazzaEnabled: z.boolean().optional(),
-  /** The student let Claude read Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md D8). Off until they connect. */
+  /** The student let Claude or ChatGPT read Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md D8). Off until they connect. */
   mcpEnabled: z.boolean().optional(),
+  /** Claude Desktop was connected. Unset from before ChatGPT could connect: then it follows `mcpEnabled` (D11). */
+  mcpClaude: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
-/** Claude Desktop reading Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md). */
+/** Claude Desktop and the ChatGPT app reading Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md). */
 export const McpStatus = z.object({
   /** False when TUTORAI_MCP=off: the card is hidden. */
   available: z.boolean(),
-  /** The student's switch. While it is off, Claude gets nothing. */
+  /** The student's switch. While it is off, Claude and ChatGPT get nothing. */
   enabled: z.boolean(),
+  /** Connected to Claude Desktop (and the switch is on). */
+  claude: z.boolean(),
   /** A best guess: is Claude Desktop installed on this computer? */
   claudeDesktop: z.boolean(),
+  /** TutorAI is in the ChatGPT app's settings file (and the switch is on). */
+  chatgpt: z.boolean(),
+  /** A best guess: is the ChatGPT app installed on this computer? */
+  chatgptDesktop: z.boolean(),
 });
 export type McpStatus = z.infer<typeof McpStatus>;
 

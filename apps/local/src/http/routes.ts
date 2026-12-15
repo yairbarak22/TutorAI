@@ -36,6 +36,7 @@ import { DataFolder, PathError, browse, prepareFolder } from "../fs/folder.ts";
 import { log } from "../log.ts";
 import { openPath } from "../open-path.ts";
 import { claudeDesktopFound, openBundle } from "../mcp/bundle.ts";
+import { chatgptConnected, chatgptDesktopFound, connectChatgpt, disconnectChatgpt } from "../mcp/chatgpt.ts";
 import { mcpAvailable } from "../mcp/names.ts";
 import { describeTools } from "../mcp/tools.ts";
 import type { Semaphore, Services } from "../providers/types.ts";
@@ -110,7 +111,19 @@ const piazzaError = (e: unknown): never => {
 
 export function buildRoutes(ctx: AppContext): Route[] {
   const { security, services, moodle, piazza } = ctx;
-  const mcpStatus = async () => ({ available: mcpAvailable(), enabled: (await loadSettings()).mcpEnabled === true, claudeDesktop: claudeDesktopFound() });
+  const mcpStatus = async () => {
+    const s = await loadSettings();
+    const enabled = s.mcpEnabled === true;
+    return {
+      available: mcpAvailable(),
+      enabled,
+      // Unset: connected before ChatGPT could be, when the switch meant Claude (docs/rfc-mcp.md D11).
+      claude: enabled && s.mcpClaude !== false,
+      claudeDesktop: claudeDesktopFound(),
+      chatgpt: enabled && (await chatgptConnected().catch(() => false)),
+      chatgptDesktop: chatgptDesktopFound(),
+    };
+  };
   const piazzaOn = async () => {
     if (!(await piazza.enabled())) throw new HttpError(403, "The Piazza connection is turned off", "unavailable");
   };
@@ -649,7 +662,7 @@ export function buildRoutes(ctx: AppContext): Route[] {
       },
     },
 
-    /* ---------- Claude Desktop (docs/rfc-mcp.md) ---------- */
+    /* ---------- Claude Desktop and the ChatGPT app (docs/rfc-mcp.md) ---------- */
     { method: "GET", path: "/api/mcp", kind: "api", handler: async (_q, res) => json(res, 200, await mcpStatus()) },
     {
       // Turns the switch on and hands Claude Desktop the file that installs `tutorai mcp` (D8, D9).
@@ -658,17 +671,43 @@ export function buildRoutes(ctx: AppContext): Route[] {
       kind: "api",
       handler: async (_q, res) => {
         if (!mcpAvailable()) return json(res, 404, { error: "Not found" });
-        await saveSettings({ mcpEnabled: true });
+        await saveSettings({ mcpEnabled: true, mcpClaude: true });
         await openBundle(describeTools());
         json(res, 200, await mcpStatus());
       },
     },
     {
+      // Claude only: it can't be uninstalled from here, so `tutorai mcp` answers Claude nothing (D11).
       method: "POST",
       path: "/api/mcp/disconnect",
       kind: "api",
       handler: async (_q, res) => {
-        await saveSettings({ mcpEnabled: false });
+        const chatgpt = await chatgptConnected().catch(() => false);
+        await saveSettings({ mcpClaude: false, ...(chatgpt ? {} : { mcpEnabled: false }) });
+        json(res, 200, await mcpStatus());
+      },
+    },
+    {
+      // Turns the switch on and adds `tutorai mcp` to the ChatGPT app's settings file (D11).
+      method: "POST",
+      path: "/api/mcp/chatgpt/connect",
+      kind: "api",
+      handler: async (_q, res) => {
+        if (!mcpAvailable()) return json(res, 404, { error: "Not found" });
+        // Switching on for ChatGPT alone must not count Claude as connected.
+        if ((await loadSettings()).mcpEnabled !== true) await saveSettings({ mcpEnabled: true, mcpClaude: false });
+        await connectChatgpt();
+        json(res, 200, await mcpStatus());
+      },
+    },
+    {
+      // Takes TutorAI out of ChatGPT; the switch goes off too when Claude isn't connected.
+      method: "POST",
+      path: "/api/mcp/chatgpt/disconnect",
+      kind: "api",
+      handler: async (_q, res) => {
+        await disconnectChatgpt();
+        if ((await loadSettings()).mcpClaude === false) await saveSettings({ mcpEnabled: false });
         json(res, 200, await mcpStatus());
       },
     },

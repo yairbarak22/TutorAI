@@ -133,7 +133,7 @@ export function createTools(d: ToolDeps): Tool[] {
   }
 
   async function on() {
-    if (!mcpAvailable() || !(await d.enabled())) throw new ToolError("The connection to Claude is turned off in TutorAI. The student can turn it on in TutorAI: Settings, Claude Desktop.");
+    if (!mcpAvailable() || !(await d.enabled())) throw new ToolError("This connection is turned off in TutorAI. The student can turn it on again in TutorAI: Settings, Claude and ChatGPT.");
   }
 
   async function connections(): Promise<MoodleConnection[]> {

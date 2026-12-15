@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
@@ -130,7 +130,7 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
   await expect(page.getByText("מחובר למנוי Claude שלכם דרך Claude Code.")).toBeVisible();
 });
 
-test("Home: the Claude card walks through the steps and connects Claude Desktop; Settings turns the connection off", async ({ page }) => {
+test("Home: the card walks through the steps and connects Claude Desktop and ChatGPT side by side; Settings turns each off", async ({ page }) => {
   await openApp(page);
   await page.getByRole("button", { name: "בואו נתחיל" }).click();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
@@ -138,15 +138,20 @@ test("Home: the Claude card walks through the steps and connects Claude Desktop;
   await dismissTip(page);
   const settings = () => JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { mcpEnabled?: boolean };
   const bundle = join(state().config, "mcp", "TutorAI.mcpb");
-  // The same server serves every browser project: start without an install file from an earlier run.
+  const codex = join(dirname(state().config), "codex", "config.toml");
+  // The same server serves every browser project: start without an install file from an earlier run,
+  // and with a ChatGPT settings file that holds someone else's server, which must survive.
   rmSync(bundle, { force: true });
+  mkdirSync(dirname(codex), { recursive: true });
+  writeFileSync(codex, 'model = "x"\n\n[mcp_servers.other]\ncommand = "other"\n');
 
-  // Home: the main card says what Claude will get and where it goes, before the student connects.
+  // Home: the main card says what Claude and ChatGPT will get and where it goes, before the student connects.
   const home = page.getByTestId("claude-desktop-home");
-  await expect(home.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
-  // Nothing is connected yet: the card shows the steps, each with its own button.
+  await expect(home.getByText(/מה שהם קוראים נשלח ל-Anthropic או ל-OpenAI בחשבון שלכם/)).toBeVisible();
+  // Nothing is connected yet: the card shows the steps; the last one has both apps' buttons side by side.
   await expect(home.getByTestId("claude-step-moodle").getByRole("button", { name: "חיבור Moodle" })).toBeVisible();
   await expect(home.getByTestId("claude-step-claude").getByRole("button", { name: "חיבור ל-Claude Desktop" })).toBeVisible();
+  await expect(home.getByTestId("claude-step-claude").getByRole("button", { name: "חיבור ל-ChatGPT" })).toBeVisible();
   // Piazza from the card: only the sign-in, no course picking.
   await home.getByTestId("claude-step-piazza").getByRole("button", { name: "חיבור Piazza" }).click();
   const piazza = page.getByRole("dialog", { name: "חיבור ל-Piazza" });
@@ -164,17 +169,30 @@ test("Home: the Claude card walks through the steps and connects Claude Desktop;
   // The switch is on and the install file is written (the test server never opens it).
   expect(settings().mcpEnabled).toBe(true);
   expect(readFileSync(bundle).subarray(0, 2).toString()).toBe("PK");
+  // ChatGPT next to it: TutorAI's table is added and the other server stays.
+  await home.getByTestId("claude-apps").getByRole("button", { name: "חיבור ל-ChatGPT" }).click();
+  await expect(home.getByTestId("claude-sources").getByText("ChatGPT מחובר")).toBeVisible();
+  await expect(home.getByTestId("claude-sources").getByText("Claude מחובר")).toBeVisible();
+  await expect(home.getByText(/TutorAI נוסף/)).toBeVisible();
+  expect(readFileSync(codex, "utf8")).toMatch(/\[mcp_servers\.other\][\s\S]*\[mcp_servers\.tutorai\]\ncommand = /);
 
-  // Settings shows the same connection, and turns it off.
+  // Settings shows a row for each app, and turns each off on its own.
   await page.goto("/#/settings");
   await page.getByRole("tab", { name: "נתונים וגיבוי" }).click();
   const card = page.getByTestId("claude-desktop");
+  const chatgpt = page.getByTestId("chatgpt-desktop");
   await expect(card.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
+  await expect(chatgpt.getByText(/מה ש-ChatGPT קורא נשלח ל-OpenAI בחשבון ה-ChatGPT שלכם/)).toBeVisible();
   await card.getByRole("button", { name: "התקנה מחדש ב-Claude" }).click();
   await expect(card.getByText(/Claude Desktop נפתח עם חלון התקנה|לא מצאנו את Claude Desktop/)).toBeVisible();
   await card.getByRole("button", { name: "כיבוי" }).click();
   await expect(card.getByRole("button", { name: "חיבור ל-Claude Desktop" })).toBeVisible();
+  // Claude off, ChatGPT still on: the switch stays on for ChatGPT.
+  expect(settings().mcpEnabled).toBe(true);
+  await chatgpt.getByRole("button", { name: "כיבוי" }).click();
+  await expect(chatgpt.getByRole("button", { name: "חיבור ל-ChatGPT" })).toBeVisible();
   expect(settings().mcpEnabled).toBe(false);
+  expect(readFileSync(codex, "utf8")).toBe('model = "x"\n\n[mcp_servers.other]\ncommand = "other"\n');
 });
 
 test("other websites can't use the local server", async ({ page }) => {

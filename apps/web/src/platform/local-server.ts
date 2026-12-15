@@ -169,6 +169,8 @@ export const localApi = {
   mcp: () => getJson(McpStatus, "/api/mcp"),
   mcpConnect: () => getJson(McpStatus, "/api/mcp/connect", { method: "POST" }),
   mcpDisconnect: () => getJson(McpStatus, "/api/mcp/disconnect", { method: "POST" }),
+  mcpChatgptConnect: () => getJson(McpStatus, "/api/mcp/chatgpt/connect", { method: "POST" }),
+  mcpChatgptDisconnect: () => getJson(McpStatus, "/api/mcp/chatgpt/disconnect", { method: "POST" }),
 
   update: () => getJson(UpdateStatus, "/api/update"),
   /** True once the server answers again (after a restart). */

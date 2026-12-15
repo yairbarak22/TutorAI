@@ -163,6 +163,7 @@ Claude Desktop ──stdin/stdout (MCP)──► tutorai mcp: mcp/protocol.ts   
 
 - A live pipe, not a catalogue: nothing from `tutorai.db` is exposed. Claude gets a file as a file (saved under `Claude/` in the data folder) and reads it itself.
 - Off until the student presses **Connect to Claude Desktop** on Home or in Settings, which writes a small install file (`TutorAI.mcpb`) and opens it in Claude Desktop.
+- **Connect to ChatGPT**, next to it, adds `tutorai mcp` to the ChatGPT desktop app's settings file (`~/.codex/config.toml`); the app starts it for regular chats and Codex. Claude and ChatGPT switch off separately.
 - **Design:** [rfc-mcp.md](rfc-mcp.md). **For students:** [claude-desktop.md](claude-desktop.md).
 
 ## Data model
