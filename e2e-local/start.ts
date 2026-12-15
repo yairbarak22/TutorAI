@@ -92,6 +92,8 @@ const env = {
   // Windows supports only the native claude.exe; the fake is a shell script, so leave Claude "not installed" there.
   ...(process.platform === "win32" ? {} : { TUTORAI_CLAUDE_PATH: fake }),
   CLAUDE_CONFIG_DIR: claudeState,
+  // The ChatGPT app's settings file (Codex's folder): a temporary one, never the real ~/.codex.
+  CODEX_HOME: join(root, "codex"),
   TUTORAI_LOG_STDERR: "1",
   // Moodle: the mock on 127.0.0.1, offered as an institution; no real URL handler in tests.
   TUTORAI_MOODLE: "on",

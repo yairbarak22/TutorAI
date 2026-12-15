@@ -10,8 +10,9 @@ import { log } from "../log.ts";
 import { createMoodle } from "../moodle/index.ts";
 import { installNetPolicy } from "../net.ts";
 import { createPiazza } from "../piazza/index.ts";
+import { chatgptConnected } from "./chatgpt.ts";
 import { extractText } from "./extract.ts";
-import { MCP_NAME, MCP_TITLE, mcpDir } from "./names.ts";
+import { MCP_CLIENT_ENV, MCP_NAME, MCP_TITLE, mcpDir } from "./names.ts";
 import { serveMcp } from "./protocol.ts";
 import { createTools } from "./tools.ts";
 
@@ -46,11 +47,18 @@ export async function keepFile(from: string, folder: string, name: string): Prom
 
 const STALE_TMP_MS = 24 * 3600_000;
 
-/** The student's switch (D8), read from disk on every call: TutorAI may change it while we run. */
+/**
+ * The student's switch (D8), read from disk on every call: TutorAI may change it while we run.
+ * ChatGPT is on while TutorAI is in its settings file; Claude, unless the student turned Claude
+ * off (D11). Unset means Claude was connected before ChatGPT could be.
+ */
 export async function mcpEnabled(): Promise<boolean> {
   if (process.env.TUTORAI_MCP === "on") return true; // for trying it out without the Settings card
   resetSettingsCache();
-  return (await loadSettings()).mcpEnabled === true;
+  const s = await loadSettings();
+  if (s.mcpEnabled !== true) return false;
+  if (process.env[MCP_CLIENT_ENV] === "chatgpt") return chatgptConnected().catch(() => false);
+  return s.mcpClaude !== false;
 }
 
 /** Removes folders an earlier run left behind (a crash, a killed process). */

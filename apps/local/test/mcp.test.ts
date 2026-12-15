@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { saveSettings } from "../src/config.ts";
 import { DataFolder } from "../src/fs/folder.ts";
 import { buildBundle, bundleLauncher, bundleManifest } from "../src/mcp/bundle.ts";
+import { chatgptConnected, connectChatgpt, disconnectChatgpt, withTutorai, withoutTutorai } from "../src/mcp/chatgpt.ts";
 import { extractText } from "../src/mcp/extract.ts";
 import { keepFile, mcpEnabled } from "../src/mcp/index.ts";
 import { PROTOCOL_VERSIONS, ToolError, serveMcp, type Tool } from "../src/mcp/protocol.ts";
@@ -403,6 +405,75 @@ describe("the Claude Desktop bundle", () => {
     const launcher = bundleLauncher({ file: `C:\\Users\\O'Neil "x"\\TutorAI\\tutorai.exe`, args: [] });
     expect(() => new Function("require", "process", "console", launcher)).not.toThrow();
     expect(launcher).toContain(JSON.stringify(`C:\\Users\\O'Neil "x"\\TutorAI\\tutorai.exe`));
+  });
+});
+
+describe("the ChatGPT app's settings file", () => {
+  const cmd = { file: "/Users/someone/.local/bin/tutorai", args: [] };
+  const theirs = '# my settings\nmodel = "gpt"\n\n[mcp_servers.other]\ncommand = "other"\nargs = [\n  ["nested"],\n  "x",\n]\n\n[mcp_servers.other.env]\nKEY = "1"\n';
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "tutorai-codex-"));
+  });
+  afterEach(() => {
+    chmodSync(dir, 0o700);
+    rmSync(dir, { recursive: true, force: true });
+    delete process.env.TUTORAI_MCP_CLIENT;
+  });
+
+  it("adds TutorAI's table once and removes only it, leaving everything else as it was", () => {
+    const added = withTutorai(theirs, cmd);
+    expect(added.startsWith(theirs)).toBe(true);
+    expect(added.slice(theirs.length)).toBe('\n[mcp_servers.tutorai]\ncommand = "/Users/someone/.local/bin/tutorai"\nargs = ["mcp"]\nenv = { TUTORAI_MCP_CLIENT = "chatgpt" }\nstartup_timeout_sec = 30\n');
+    expect(withTutorai(added, cmd)).toBe(added);
+    expect(withoutTutorai(added)).toBe(theirs);
+    // An older entry of ours, with a sub-table, in the middle of the file.
+    const old = theirs.replace("[mcp_servers.other]", '[mcp_servers.tutorai]\ncommand = "old"\n[mcp_servers.tutorai.env]\nA = "1"\n\n[mcp_servers.other]');
+    expect(withoutTutorai(old)).toBe(theirs);
+    expect(withTutorai("", cmd).startsWith("[mcp_servers.tutorai]\n")).toBe(true);
+    expect(withoutTutorai(withTutorai("", cmd))).toBe("");
+  });
+
+  it("quotes an awkward Windows path safely", () => {
+    const table = withTutorai("", { file: `C:\\Users\\O'Neil "x"\\tutorai.exe`, args: [] });
+    expect(table).toContain(`command = ${JSON.stringify(`C:\\Users\\O'Neil "x"\\tutorai.exe`)}`);
+  });
+
+  it("connects and disconnects without reading anything else in the folder, like the ChatGPT sign-in", async () => {
+    const file = join(dir, "config.toml");
+    writeFileSync(join(dir, "auth.json"), "{}");
+    chmodSync(join(dir, "auth.json"), 0o000);
+    writeFileSync(file, theirs);
+    await connectChatgpt(file, cmd);
+    expect(await chatgptConnected(file)).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual(["auth.json", "config.toml"]);
+    await disconnectChatgpt(file);
+    expect(readFileSync(file, "utf8")).toBe(theirs);
+    expect(await chatgptConnected(file)).toBe(false);
+    // No file yet: connecting makes one.
+    const fresh = join(dir, "new", "config.toml");
+    await connectChatgpt(fresh, cmd);
+    expect(await chatgptConnected(fresh)).toBe(true);
+  });
+
+  it("turning Claude off leaves ChatGPT on, and taking TutorAI out of ChatGPT turns ChatGPT off", async () => {
+    process.env.CODEX_HOME = dir;
+    try {
+      await saveSettings({ mcpEnabled: true, mcpClaude: false });
+      expect(await mcpEnabled()).toBe(false); // Claude's launcher sets no client
+      process.env.TUTORAI_MCP_CLIENT = "chatgpt";
+      expect(await mcpEnabled()).toBe(false); // not in ChatGPT's file yet
+      await connectChatgpt(undefined, cmd);
+      expect(await mcpEnabled()).toBe(true);
+      await disconnectChatgpt();
+      expect(await mcpEnabled()).toBe(false);
+      // Connected before ChatGPT could be: Claude stays on.
+      delete process.env.TUTORAI_MCP_CLIENT;
+      await saveSettings({ mcpEnabled: true, mcpClaude: undefined });
+      expect(await mcpEnabled()).toBe(true);
+    } finally {
+      delete process.env.CODEX_HOME;
+    }
   });
 });
 

@@ -1,11 +1,11 @@
-# RFC: Connect Claude Desktop to the student's Moodle and Piazza
+# RFC: Connect Claude Desktop and the ChatGPT app to the student's Moodle and Piazza
 
 Status: draft. Scope: `apps/local` (a new `tutorai mcp` command and one small change to the Piazza
 session), `packages/local-api`, a card on the web app's Home and a row in its Settings.
 
 ## 1. What and why
 
-A student who uses Claude Desktop (or Claude Code) wants Claude to read their course material:
+A student who uses Claude Desktop (or Claude Code, or the ChatGPT desktop app, D11) wants the AI to read their course material:
 "what's new in Algorithms this week?", "summarise lecture 7", "what do I have to hand in?".
 TutorAI Local already holds a read-only connection to the student's Moodle and Piazza. This RFC
 exposes that connection to Claude as a local **MCP server**, installed in one click.
@@ -25,6 +25,7 @@ reading.
 | M6 | A PDF returned inside a tool result (an embedded resource) is not reliably passed to the model by Claude Desktop: reports of it being dropped or refused. A file on disk can be opened by Claude wherever it has file access (Cowork, Claude Code, a filesystem extension). | Public bug reports, December 2026; not in Anthropic's documentation |
 | M5 | Piazza changes the `piazza_session` cookie on every response (rfc-piazza P6). Two processes that each keep their own copy can send a stale one. | rfc-piazza.md |
 | M7 | Claude Desktop runs a `node` extension in its built-in Node (an Electron utility process) unless the manifest names a Node version: the real stdin is closed, and `process.stdin` / `process.stdout` are stand-ins fed by messages. A child process that inherits stdio there sees its input end at once. | Claude Desktop's log ("Using UtilityProcess for extension") and a failed start of TutorAI 0.2.23's extension, December 2026 |
+| M9 | The ChatGPT app for Mac and Windows runs local stdio MCP servers listed in Codex's settings file, `~/.codex/config.toml` (`[mcp_servers.<name>]` with `command`, `args`, `env`), starts them when it opens, and offers their tools in regular ChatGPT chats and in Codex. ChatGPT on the web and on phones takes only remote `https` servers; OpenAI's Secure MCP Tunnel reaches a local one but needs an OpenAI Platform API key and tunnel id per user. Some users report that regular chats don't see local tools (openai/codex#38162, open). | A test on a Mac with ChatGPT 26.1209 (Codex CLI 0.177.4): `list_courses` called from a regular chat and from Codex, December 2026; OpenAI's developer-mode and Secure MCP Tunnel docs |
 | M8 | Claude Duet (Anthropic's separate app) cannot use this connection. Its Connections list holds the connectors of the Claude account, and a custom connector is a remote MCP server that Anthropic's cloud contacts over `https`, so it cannot reach a server on the student's computer. Claude Desktop does announce a local extension's tools to the account's device bridge, but Duet's chat did not list or call them. | Anthropic's connector docs; Claude Duet's own settings text; a test on a Mac with the working extension, December 2026: no call reached TutorAI |
 
 ## 3. Decisions
@@ -41,6 +42,8 @@ reading.
 | D8 | **A switch the student owns.** A setting `mcpEnabled`, turned on by the Connect button. While it is off every tool answers "turned off in TutorAI". `TUTORAI_MCP=off` disables it whatever the setting says (`on` enables it, for trying it out). | The student can cut the pipe without touching Claude Desktop. |
 | D9 | **One click.** The main card on Home (and a row in Settings → Data) → "Connect to Claude Desktop" writes `~/.tutorai/mcp/TutorAI.mcpb` and opens it; Claude Desktop shows its own install dialog. Until Claude is connected and has something to read, the Home card shows the steps (Moodle, Piazza, Claude Desktop), each with its own sign-in button. The bundle holds a manifest and a 15-line Node launcher that runs the installed `tutorai mcp`, so the bundle never needs an update. | M1. Consent happens twice: the button, and Claude's dialog. The launcher copies the messages between `process.stdin` / `process.stdout` and TutorAI itself; it does not let TutorAI inherit them (M7). |
 | D10 | **The Piazza session is shared safely between processes.** Every Piazza request runs under a lock file (`~/.tutorai/piazza/session.lock`) and first re-reads `session.json` when it changed on disk. | M5. Both the server and `tutorai mcp` may be running. |
+
+| D11 | **ChatGPT in one click, next to Claude.** "Connect to ChatGPT" adds one table, `[mcp_servers.tutorai]`, to the ChatGPT app's settings file (`$CODEX_HOME/config.toml`, else `~/.codex/config.toml`) that runs the installed `tutorai mcp` with `TUTORAI_MCP_CLIENT=chatgpt`; turning it off removes that table. The rest of the file is kept as it was (written whole and renamed over), and nothing else in that folder is read, the ChatGPT sign-in (`auth.json`) included. Claude and ChatGPT switch off separately: `mcpEnabled` is on while either is connected, `mcpClaude` records Claude (unset, from before this, means Claude), and `tutorai mcp` answers ChatGPT only while its table is in the file and Claude only while `mcpClaude` isn't false. The Home card's last step is "Claude or ChatGPT", with both buttons side by side; Settings has a row for each. | M9. The same pipe and tools as Claude; the student picks the app they already pay for. Claude's extension can't be removed from TutorAI, so its "off" works by the server refusing it. |
 
 ## 4. Tools
 
@@ -62,8 +65,11 @@ picked by key from what Moodle or Piazza listed, never by address).
 ## 5. Security and privacy
 
 - **What leaves the computer.** What Claude reads (a tool's answer, or a saved file it opens) goes
-  to Anthropic under the student's own Claude account, like anything typed into Claude. TutorAI
-  sends nothing anywhere else and has no server. The card says this before the student connects.
+  to Anthropic under the student's own Claude account, like anything typed into Claude; what
+  ChatGPT reads goes to OpenAI under the student's own ChatGPT account. TutorAI sends nothing
+  anywhere else and has no server. The card says this before the student connects.
+- **ChatGPT's settings file.** TutorAI writes only its own table there and never reads the
+  ChatGPT sign-in next to it. Tests point `CODEX_HOME` at a temporary folder.
 - **Saved files.** `get_file` writes only to `<data folder>/Claude/<course>/`, with names made safe
   (no path separators, no leading dots). The path it returns is on the student's own computer and
   holds no token.
@@ -80,7 +86,9 @@ picked by key from what Moodle or Piazza listed, never by address).
 
 Anything from `tutorai.db` (analysed sections, lecture pages, mistakes, chats); OCR of scanned
 files; videos; writing to Moodle or Piazza; a remote (URL) connector, which would need a server.
-Claude Duet, for the same reason (M8): it only takes remote connectors.
+Claude Duet, for the same reason (M8): it only takes remote connectors. ChatGPT on the web and
+on phones, and OpenAI's Secure MCP Tunnel (M9): it needs a developer key per student and is not
+one click.
 
 ## 7. Tests
 
@@ -88,3 +96,6 @@ Protocol (handshake, unknown method, bad JSON); each tool against the mock Moodl
 a file handed over byte for byte and not downloaded twice; the off switch; the launcher under a stand-in for
 Claude Desktop's built-in Node (closed stdin, stand-in streams); secrets never in a result; the bundle's manifest and launcher; two Piazza services
 sharing one session file; the existing "only the transport files may fetch" pins still pass.
+ChatGPT's settings file: TutorAI's table added once and removed alone (other tables, sub-tables and
+comments kept), an awkward Windows path quoted, the sign-in file never opened, Claude and ChatGPT
+switched off separately; the routes; the Home card's two buttons and Settings' two rows (e2e).

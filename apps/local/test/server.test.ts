@@ -216,7 +216,15 @@ describe("model calls and settings", () => {
     const bundle = readFileSync(join(env.config, "mcp", "TutorAI.mcpb"));
     expect(bundle.subarray(0, 2).toString()).toBe("PK");
     expect(JSON.parse(readFileSync(join(env.config, "settings.json"), "utf8")).mcpEnabled).toBe(true);
-    expect(await get("/api/mcp/disconnect", "POST")).toMatchObject({ enabled: false });
+    expect(await get("/api/mcp/disconnect", "POST")).toMatchObject({ enabled: false, claude: false });
+    // ChatGPT alone: on, without counting Claude as connected; Claude and ChatGPT turn off separately.
+    const codex = join(process.env.CODEX_HOME!, "config.toml");
+    expect(await get("/api/mcp/chatgpt/connect", "POST")).toMatchObject({ enabled: true, chatgpt: true, claude: false });
+    expect(readFileSync(codex, "utf8")).toContain("[mcp_servers.tutorai]");
+    expect(await get("/api/mcp/connect", "POST")).toMatchObject({ claude: true, chatgpt: true });
+    expect(await get("/api/mcp/disconnect", "POST")).toMatchObject({ enabled: true, claude: false, chatgpt: true });
+    expect(await get("/api/mcp/chatgpt/disconnect", "POST")).toMatchObject({ enabled: false, chatgpt: false });
+    expect(readFileSync(codex, "utf8")).not.toContain("tutorai");
     process.env.TUTORAI_MCP = "off";
     try {
       expect(await get("/api/mcp")).toMatchObject({ available: false });
