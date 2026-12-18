@@ -33,4 +33,4 @@ Do the format; let them own the content. Ask them, as the subject expert: who is
 
 ## Done
 
-When the PR is open, tell them what happens next (checks, review, merge, live on the site) and how to reply to review comments. If they want to continue later, tell them they can just run `/contribute` again and you'll pick up from where the PR stands (`gh pr status`).
+When the PR is open, tell them what happens next (checks, review, merge, then the next release) and how to reply to review comments. If they want to continue later, tell them they can just run `/contribute` again and you'll pick up from where the PR stands (`gh pr status`).

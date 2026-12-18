@@ -1,4 +1,4 @@
-name: Deploy site
+name: Deploy site (info and download page)
 on:
   push:
     branches: [main]
@@ -22,9 +22,15 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      # The site is the info and download page only (site/) plus the files the install line and
+      # Claude read. The study app is not deployed: it runs only inside TutorAI on the computer.
+      - name: Assemble the site
+        run: |
+          mkdir _site
+          cp site/index.html site/site.js site/sw.js _site/
+          cp apps/web/public/install.sh apps/web/public/install.ps1 apps/web/public/setup.md apps/web/public/icon.svg _site/
       - uses: actions/upload-pages-artifact@v3
-        with: { path: apps/web/dist }
+        with: { path: _site }
 
   deploy:
     needs: build

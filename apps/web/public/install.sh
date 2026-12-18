@@ -40,7 +40,7 @@ fetch() {
   rc=0
   # shellcheck disable=SC2086
   code="$(curl -sSL $retry --connect-timeout 20 -w '%{http_code}' -o "$2" "$1")" || rc=$?
-  if [ "$code" = 404 ]; then fail "no TutorAI release for $ASSET was found yet. Use the browser version for now: https://yairbarak22.github.io/TutorAI/"; fi
+  if [ "$code" = 404 ]; then fail "no TutorAI release for $ASSET was found yet. Please try again later, or report it at https://github.com/yairbarak22/TutorAI/issues"; fi
   if [ "$rc" -ne 0 ] || [ "$code" != 200 ]; then
     case "$code" in
       000|"") fail "couldn't reach GitHub. Check your internet connection and run the install line again." ;;

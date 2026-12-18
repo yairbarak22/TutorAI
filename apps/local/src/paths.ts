@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,20 @@ export const paths = (home = homedir()) => {
     updates: join(dir, "updates"),
   };
 };
+
+type Run = (file: string, args: string[], done: (err: Error | null) => void) => void;
+const runQuiet: Run = (file, args, done) => void execFile(file, args, { timeout: 10_000 }, (err) => done(err));
+
+/**
+ * Keeps the config folder (it holds the Moodle token and the Piazza session as owner-only files)
+ * out of Time Machine backups. `tmutil addexclusion` without `-p` sets a sticky attribute on the
+ * folder itself, needs no admin rights and is safe to repeat. Best effort: other systems and any
+ * failure are ignored.
+ */
+export function excludeFromBackup(dir: string, platform = process.platform, run: Run = runQuiet): Promise<boolean> {
+  if (platform !== "darwin") return Promise.resolve(false);
+  return new Promise((resolve) => run("/usr/bin/tmutil", ["addexclusion", dir], (err) => resolve(!err)));
+}
 
 /** ~/Documents/TutorAI, or ~/TutorAI when there is no Documents folder. */
 export function defaultDataDir(home = homedir()) {

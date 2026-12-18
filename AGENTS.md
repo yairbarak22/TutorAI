@@ -74,7 +74,7 @@ Claude Code: the `/contribute` command runs this playbook step by step.
 | **Pull request (PR)** | A request to add your change to the real project. Others review it first. |
 | **CI / checks** | Automatic tests that run on every PR. Green ✓ = passed, red ✗ = something to fix. |
 | **Review** | A maintainer reads your PR and may ask for changes. This is normal and friendly. |
-| **Merge** | Your change becomes part of the project and goes live on the site. |
+| **Merge** | Your change becomes part of the project and reaches students in the next release. |
 | **Eval** | An automatic quality check for a tool: does its output have citations, the right amount of items, good Hebrew? |
 
 ### The playbook: from idea to merged PR
@@ -129,7 +129,7 @@ Show the full text, then after their OK: `gh pr create -R yairbarak22/TutorAI --
 - `gh pr checks` shows the CI result. Red? Read the log together (`gh run view --log-failed`), fix, commit and push again. The PR updates by itself.
 - Review comments are suggestions from a person, not a rejection. Go through each one with the student, decide together, make the change, and reply politely to every comment.
 - Expect a first review within a few days. If nothing happens after 5 days, a short polite comment asking for a review is fine.
-- When it's merged, celebrate: the change goes live at https://yairbarak22.github.io/TutorAI/ within minutes.
+- When it's merged, celebrate: the change reaches students in the next TutorAI release; installed copies update themselves.
 
 ### Never
 

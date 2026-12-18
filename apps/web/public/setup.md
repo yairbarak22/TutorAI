@@ -2,7 +2,7 @@
 
 You are Claude, and a student pasted a line asking you to read this file and set up TutorAI for them. This file is written for you. Follow it from top to bottom: first explain TutorAI, then plan the setup with the student, then do it.
 
-TutorAI is open source: https://github.com/yairbarak22/TutorAI. The app is at https://yairbarak22.github.io/TutorAI/.
+TutorAI is open source: https://github.com/yairbarak22/TutorAI. It runs on the student's computer; the website https://yairbarak22.github.io/TutorAI/ only has the install line.
 
 ## Rules for you
 
@@ -65,18 +65,13 @@ Ask these questions together, at the end of your first reply:
 
 Find out the operating system yourself if you can run commands (`uname -s` on macOS/Linux; on Windows, PowerShell is available). Otherwise ask.
 
-Then choose the path:
-
-- **Install TutorAI on the computer (recommended for almost everyone).** Needed for a Claude plan, a ChatGPT plan, and Moodle. It also works with an API key, a local model and demo mode, and saves data to a normal folder.
-- **Just the website, nothing installed.** Fine for an API key, a local model or demo mode, if the student prefers not to install anything. Best in Chrome or Edge.
+Every path starts by installing TutorAI on the computer (step 1): the app runs only there. It works with every AI option above and saves data to a normal folder.
 
 Show the student their plan as a short numbered list of steps (only the steps that apply to them, from part 3), say roughly how long it takes (usually 5–10 minutes), and ask: **"Shall I start?"** Wait for a yes.
 
 ## Part 3: do the setup
 
 ### Step 1: install TutorAI on the computer
-
-Skip this step on the website-only path.
 
 What it does, to tell the student: it downloads the program for their computer from the project's GitHub Releases, checks it against a signed checksum, adds a TutorAI icon, and opens TutorAI in their browser. No administrator rights are needed.
 
@@ -105,20 +100,19 @@ If the install failed, read its message to the student in plain words. A dropped
 
 ### Step 2: first launch in the app
 
-On the installed path, TutorAI opened in the browser. On the website path, have the student open https://yairbarak22.github.io/TutorAI/ (Chrome or Edge recommended). If TutorAI is already installed on the computer, the website offers **Open TutorAI on this computer**; use that.
+TutorAI opened in the browser by itself after the install. If it didn't, open it from the TutorAI icon.
 
 The app walks through a few short steps (**Let's get started**):
 
-- **Website path only:** it asks where to keep data. In Chrome or Edge, recommend **In a folder on your computer** (for example `Documents/TutorAI`). Otherwise the data stays inside the browser, and they should back it up from Settings now and then.
-- **Installed path:** data is saved automatically in `Documents/TutorAI`.
+- Data is saved automatically in `Documents/TutorAI`.
 
 Then it asks **"How do you want to connect the AI?"** and shows every option as a card. Continue to step 3.
 
 ### Step 3: connect the AI
 
-Guide the student to the card for their option; its setup opens right there. (Later, the same choice is in **Settings**, under "Which AI account do you have?".) On the installed path, a plan they're already signed in to is marked **Already signed in** and preselected. Only follow the part that applies.
+Guide the student to the card for their option; its setup opens right there. (Later, the same choice is in **Settings**, under "Which AI account do you have?".) A plan they're already signed in to is marked **Already signed in** and preselected. Only follow the part that applies.
 
-**Claude plan (Pro / Max)** (installed path):
+**Claude plan (Pro / Max)**:
 1. Pick the **Claude plan** card and press **Connect my Claude plan**.
 2. If Claude Code isn't installed, the button runs Anthropic's official installer. On Windows, Claude Code first needs Git for Windows; the app links to it.
 3. Anthropic's sign-in page opens in the browser. The student signs in there themselves. The TutorAI page updates by itself.
@@ -126,7 +120,7 @@ Guide the student to the card for their option; its setup opens right there. (La
 
 If you are Claude Code, Claude Code is already on this computer, so usually it only needs the sign-in. If no sign-in page opened, the app shows a command to run in Terminal; run it, then press the button again.
 
-**ChatGPT plan (Plus / Pro)** (installed path): pick the **ChatGPT plan** card and press **Continue with ChatGPT**. OpenAI's sign-in page opens; the student signs in there.
+**ChatGPT plan (Plus / Pro)**: pick the **ChatGPT plan** card and press **Continue with ChatGPT**. OpenAI's sign-in page opens; the student signs in there.
 
 **Claude API key:** pick the **Claude API key** card. The student creates a key at https://console.anthropic.com/settings/keys and pastes it **into the app**, not into this chat. It's stored only in their browser.
 
@@ -136,7 +130,6 @@ If you are Claude Code, Claude Code is already on this computer, so usually it o
    - Check the OS and the RAM.
    - If Ollama isn't installed, install it from https://ollama.com/download and make sure it's running.
    - Pull one model that fits the memory: up to 8 GB `ollama pull qwen3:4b`; 16 GB `ollama pull qwen3:8b`; 32 GB or more `ollama pull qwen3:14b`.
-   - **Website path only:** Ollama must allow the site. Set the `OLLAMA_ORIGINS` environment variable to include `https://yairbarak22.github.io` (append with a comma if it already has values), so it survives a restart (macOS: a LaunchAgent that runs `launchctl setenv` at login; Windows: `setx`; Linux: a systemd override for ollama). Then quit Ollama completely and reopen it. Check: `curl -i -H "Origin: https://yairbarak22.github.io" http://localhost:11434/api/tags` returns 200 with `Access-Control-Allow-Origin`. On the installed path TutorAI runs on `127.0.0.1`, which Ollama allows by default.
    - Press **Connect the model on this computer** again.
 3. Tell the student honestly: free models are slower and weaker, especially in Hebrew. **Hybrid** (local model plus a Claude API key) is a good middle ground.
 
@@ -146,7 +139,7 @@ If you are Claude Code, Claude Code is already on this computer, so usually it o
 
 After a real AI is connected, the app asks **"Where is your course material?"**. Help the student choose:
 
-**Import from Moodle** (fastest; installed path only, and only if their institution is supported, today Reichman University; if it isn't, say so and use upload instead, and they can ask for their institution on the issues page):
+**Import from Moodle** (fastest; only if their institution is supported, today Reichman University; if it isn't, say so and use upload instead, and they can ask for their institution on the issues page):
 1. Pick the institution and press **Sign in to Moodle**. The institution's normal sign-in page opens; the student signs in as usual.
 2. Back in TutorAI: on a Mac, the browser asks whether to open TutorAI; allow it. Otherwise the Moodle page shows one link in a box: right-click it, **Copy Link Address**, and paste it into TutorAI.
 3. **"Which course do we start with?"**: this semester's course is preselected. Press **Import the course with all its files**. Files and Panopto lecture transcripts (not the video) are imported in the background, so they can go on to the app meanwhile.
@@ -168,9 +161,9 @@ Then suggest **one or two things to try first that match what they study**, for 
 
 Tell the student briefly:
 
-- **Opening it again:** on a Mac press ⌘+Space and type TutorAI (or use Launchpad / Applications); on Windows use the Desktop or Start menu icon. On the website path, just open the site.
+- **Opening it again:** on a Mac press ⌘+Space and type TutorAI (or use Launchpad / Applications); on Windows use the Desktop or Start menu icon.
 - **Done for now?** Just close the browser. TutorAI stops by itself after 15 minutes without use, and everything is already saved.
-- **Where the data is:** `Documents/TutorAI` (installed), or the folder they chose. They can back it up or keep it in Google Drive.
+- **Where the data is:** `Documents/TutorAI`, or the folder they chose in Settings. They can back it up or keep it in Google Drive.
 - **Updates** are automatic (TutorAI checks GitHub once a day; it can be turned off in Settings).
 - **Uninstall:** `tutorai uninstall` removes the program and keeps the data folder.
 - **Help:** the **Guide** and **Feedback** buttons in the app, or https://github.com/yairbarak22/TutorAI/issues.

@@ -2,8 +2,9 @@
 
 ## Deployment (production)
 
-- Every push to `main` runs `.github/workflows/deploy.yml`: tests, build, and deploy to **GitHub Pages**.
+- Every push to `main` runs `.github/workflows/deploy.yml`: tests, then deploy to **GitHub Pages** of the info and download page (`site/`) plus `install.sh`, `install.ps1`, `setup.md` and the icon. The study app itself is **not** on the website: it runs only inside TutorAI Local, which embeds the web build. Students get changes through TutorAI Local releases.
 - URL: https://yairbarak22.github.io/TutorAI/
+- `site/sw.js` replaces the old hosted app's service worker, so browsers that still hold the app's offline copy delete it on their next visit. `site/site.js` removes the API key the old app saved for this origin. Keep both for a while.
 - One-time setup: in Settings → Pages, under Source, choose **GitHub Actions**.
 - Worth doing later: a custom domain (for example `tutorai.app`), so the site has an origin separate from other GitHub Pages sites of the same user.
 

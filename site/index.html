@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>TutorAI</title>
+    <meta name="description" content="TutorAI: a free, open-source study companion that runs on your own computer." />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <style>
+      :root { --ink: #1e3a5f; --muted: #5b6b7f; --line: #e2e8f0; --bg: #f8fafc; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: #0f172a; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+      .wrap { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 22px; color: var(--ink); }
+      .brand img { width: 36px; height: 36px; }
+      button.lang { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 14px; }
+      h1 { font-size: 28px; line-height: 1.3; margin: 32px 0 8px; color: var(--ink); }
+      h2 { font-size: 19px; margin: 32px 0 8px; color: var(--ink); }
+      p, li { color: #1e293b; }
+      .muted { color: var(--muted); font-size: 14px; }
+      ul { padding-inline-start: 20px; }
+      .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 12px 0; }
+      .cmd { display: flex; align-items: center; gap: 8px; background: #0f172a; color: #fff; border-radius: 8px; padding: 10px 12px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; direction: ltr; }
+      .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+      .cmd button { cursor: pointer; border: 0; border-radius: 6px; background: rgba(255,255,255,.18); color: #fff; padding: 4px 10px; font: 13px system-ui, sans-serif; }
+      .cmd button:hover { background: rgba(255,255,255,.3); }
+      .note { border-inline-start: 4px solid #f59e0b; background: #fffbeb; }
+      a { color: #2563eb; }
+      footer { margin-top: 40px; font-size: 14px; color: var(--muted); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div class="brand"><img src="icon.svg" alt="" /> TutorAI</div>
+        <button type="button" class="lang" id="lang">English</button>
+      </header>
+
+      <main data-lang="he">
+        <h1>עוזר לימודים שרץ על המחשב שלכם</h1>
+        <p>
+          TutorAI הוא כלי לימוד חינמי בקוד פתוח לסטודנטים. מכניסים את המצגות, התרגולים וההקלטות של הקורס, והוא מסביר כל הרצאה,
+          עוקב אחרי מה שכבר יודעים, ועוזר ללמוד במקום לתת תשובות. בעברית ובאנגלית.
+        </p>
+        <ul>
+          <li>עובד עם מנוי Claude או ChatGPT שכבר יש לכם, עם מפתח API, או עם מודל חינמי על המחשב.</li>
+          <li>מייבא קבצים, הקלטות ומועדי הגשה מה-Moodle וה-Piazza שלכם, ומחבר אותם גם ל-Claude Desktop ול-ChatGPT.</li>
+          <li>אין שרת ואין מעקב: החומרים, ההתקדמות והחיבורים נשארים על המחשב שלכם.</li>
+        </ul>
+
+        <h2>התקנה</h2>
+        <p class="muted">שורה אחת. בלי הרשאות מנהל. התוכנה יורדת מ-GitHub Releases של הפרויקט ונבדקת מול חתימה, ואז TutorAI נפתח בדפדפן.</p>
+        <div class="card">
+          <strong>Mac או Linux</strong>, בטרמינל (Terminal):
+          <div class="cmd"><code>curl -fsSL https://yairbarak22.github.io/TutorAI/install.sh | sh</code><button type="button" data-copy>העתקה</button></div>
+        </div>
+        <div class="card">
+          <strong>Windows</strong>, ב-PowerShell:
+          <div class="cmd"><code>irm https://yairbarak22.github.io/TutorAI/install.ps1 | iex</code><button type="button" data-copy>העתקה</button></div>
+        </div>
+
+        <h2>או שתנו ל-Claude לעשות את זה</h2>
+        <p>הדביקו את השורה הזו ב-Claude Code או באפליקציית Claude. הוא יסביר מה TutorAI עושה, ישאל כמה שאלות ויתקין יחד איתכם:</p>
+        <div class="cmd"><code>Read https://yairbarak22.github.io/TutorAI/setup.md and follow it: explain TutorAI to me, then set it up on my computer.</code><button type="button" data-copy>העתקה</button></div>
+
+        <div class="card note">
+          <strong>השתמשתם ב-TutorAI באתר הזה?</strong>
+          <p>
+            האפליקציה כבר לא רצה באתר, רק על המחשב. מפתח ה-API ששמרתם כאן נמחק מהדפדפן. אם שמרתם את הנתונים בתיקייה במחשב, התקינו
+            את TutorAI ובחרו את אותה תיקייה. אם שמרתם אותם בתוך הדפדפן, הם לא נמחקו;
+            <a href="https://github.com/yairbarak22/TutorAI/issues" rel="noopener noreferrer">כתבו לנו</a> ונעזור להעביר אותם.
+          </p>
+        </div>
+      </main>
+
+      <main data-lang="en" lang="en" dir="ltr" hidden>
+        <h1>A study companion that runs on your computer</h1>
+        <p>
+          TutorAI is a free, open-source study companion for university students. Put in a course's slides, tutorials and recordings,
+          and it explains each lecture, tracks what you already know, and helps you learn instead of handing you answers. Hebrew and English.
+        </p>
+        <ul>
+          <li>Works with the Claude or ChatGPT plan you already have, an API key, or a free model on your computer.</li>
+          <li>Imports files, recordings and deadlines from your Moodle and Piazza, and connects them to Claude Desktop and ChatGPT too.</li>
+          <li>No server and no tracking: your materials, progress and connections stay on your computer.</li>
+        </ul>
+
+        <h2>Install</h2>
+        <p class="muted">One line, no administrator rights. It downloads the program from the project's GitHub Releases, checks its signature, and opens TutorAI in your browser.</p>
+        <div class="card">
+          <strong>macOS or Linux</strong>, in Terminal:
+          <div class="cmd"><code>curl -fsSL https://yairbarak22.github.io/TutorAI/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
+        </div>
+        <div class="card">
+          <strong>Windows</strong>, in PowerShell:
+          <div class="cmd"><code>irm https://yairbarak22.github.io/TutorAI/install.ps1 | iex</code><button type="button" data-copy>Copy</button></div>
+        </div>
+
+        <h2>Or let Claude do it</h2>
+        <p>Paste this line into Claude Code or the Claude app. It explains what TutorAI does, asks a few questions, and sets it up with you:</p>
+        <div class="cmd"><code>Read https://yairbarak22.github.io/TutorAI/setup.md and follow it: explain TutorAI to me, then set it up on my computer.</code><button type="button" data-copy>Copy</button></div>
+
+        <div class="card note">
+          <strong>Used TutorAI on this website before?</strong>
+          <p>
+            The app no longer runs on the website, only on your computer. The API key you saved here has been removed from this browser.
+            If you kept your data in a folder on your computer, install TutorAI and choose the same folder. If you kept it inside the
+            browser, it was not deleted; <a href="https://github.com/yairbarak22/TutorAI/issues" rel="noopener noreferrer">write to us</a> and we'll help you move it.
+          </p>
+        </div>
+      </main>
+
+      <footer>
+        <a href="https://github.com/yairbarak22/TutorAI" rel="noopener noreferrer">GitHub</a> ·
+        <a href="https://github.com/yairbarak22/TutorAI/releases/latest" rel="noopener noreferrer">Releases</a> ·
+        <a href="https://github.com/yairbarak22/TutorAI/blob/main/SECURITY.md" rel="noopener noreferrer">Security</a>
+      </footer>
+    </div>
+    <script src="site.js"></script>
+  </body>
+</html>
