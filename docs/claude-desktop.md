@@ -33,6 +33,7 @@ TutorAI doesn't need to be open: the app starts the connection by itself when it
 (Everything below says "Claude"; it is the same for ChatGPT.)
 
 - It can **list** your courses, the files in each course, your lecture recordings and your deadlines (assignments, quizzes, events).
+- It can **read your grades** in Moodle when you ask about them: each course's total, or the grades and lecturer's feedback for each assignment and exam in one course. TutorAI reads them from Moodle at that moment and keeps no copy. Grades the lecturer hid, and anything about other students (rank, class average), are not included. If your university doesn't let apps read grades, Claude will say so.
 - It can **get a file** (PDF, PowerPoint, Word, text) or a lecture transcript. TutorAI downloads the file as it is into your TutorAI folder, under **Claude**, in a folder named after the course, and Claude opens it from there and reads it whole, with figures and formulas. Videos are not downloaded.
 - Where Claude can't open files from your computer (a plain chat without file access), it can ask TutorAI for the file's **text** instead. Scanned pages and slides that are pictures have no text.
 - It **cannot change anything** on Moodle or Piazza: nothing is submitted, posted or deleted.
@@ -41,7 +42,7 @@ TutorAI doesn't need to be open: the app starts the connection by itself when it
 
 ## Your privacy
 
-What Claude reads through this connection is sent to Anthropic under **your own Claude account**, and what ChatGPT reads is sent to OpenAI under **your own ChatGPT account**, like anything else you put into a conversation. TutorAI has no server and sends nothing anywhere else. The files Claude asked for stay on your computer, in your TutorAI folder under **Claude**; delete them whenever you like.
+What Claude reads through this connection, your grades included when you ask about them, is sent to Anthropic under **your own Claude account**, and what ChatGPT reads is sent to OpenAI under **your own ChatGPT account**, like anything else you put into a conversation. TutorAI has no server and sends nothing anywhere else. The files Claude asked for stay on your computer, in your TutorAI folder under **Claude**; delete them whenever you like.
 
 ## Turning it off
 

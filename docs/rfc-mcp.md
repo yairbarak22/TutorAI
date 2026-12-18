@@ -45,6 +45,8 @@ reading.
 
 | D11 | **ChatGPT in one click, next to Claude.** "Connect to ChatGPT" adds one table, `[mcp_servers.tutorai]`, to the ChatGPT app's settings file (`$CODEX_HOME/config.toml`, else `~/.codex/config.toml`) that runs the installed `tutorai mcp` with `TUTORAI_MCP_CLIENT=chatgpt`; turning it off removes that table. The rest of the file is kept as it was (written whole and renamed over), and nothing else in that folder is read, the ChatGPT sign-in (`auth.json`) included. Claude and ChatGPT switch off separately: `mcpEnabled` is on while either is connected, `mcpClaude` records Claude (unset, from before this, means Claude), and `tutorai mcp` answers ChatGPT only while its table is in the file and Claude only while `mcpClaude` isn't false. The Home card's last step is "Claude or ChatGPT", with both buttons side by side; Settings has a row for each. | M9. The same pipe and tools as Claude; the student picks the app they already pay for. Claude's extension can't be removed from TutorAI, so its "off" works by the server refusing it. |
 
+| D12 | **Grades, on request, never kept.** `list_grades` reads the student's own grades from Moodle when Claude or ChatGPT asks: course totals (`gradereport_overview_get_course_grades`), or one course's items (`gradereport_user_get_grade_items`, always with the student's own `userid`). The answer is parsed down to the student's grade, range, percentage, letter, weight, feedback as plain text and the date graded; rank, number of students, averages and hidden items are dropped. Nothing is cached, stored or logged except a count. No separate switch: grades come with the connection the student turned on, and the privacy text says so. A Moodle that keeps grades from apps gets a plain "this Moodle doesn't let apps read grades". | Students ask Claude about their standing ("what do I need in the final?"). The same read-only path the Moodle app uses. |
+
 ## 4. Tools
 
 All are read-only (`readOnlyHint`). Ids are opaque strings from the listings.
@@ -57,6 +59,7 @@ All are read-only (`readOnlyHint`). Ids are opaque strings from the listings.
 | `get_file` | `course`, `file` | Saves the file (or transcript) in the data folder under `Claude/` and returns its path. |
 | `read_file` | `course`, `file`, `offset?` | Fallback: the text of a file or transcript, in pages. |
 | `list_deadlines` | `course?` | Moodle only: assignments and events with due dates and submission status. |
+| `list_grades` | `course?` | Moodle only, read live and never kept (D12): each course's total, or one course's graded items with feedback. |
 
 Course ids: `moodle:<course id>@<site without the scheme>` and `piazza:<network id>`. A tool accepts
 only ids that the student's own listing contains (the services already enforce this: a file is
@@ -67,7 +70,8 @@ picked by key from what Moodle or Piazza listed, never by address).
 - **What leaves the computer.** What Claude reads (a tool's answer, or a saved file it opens) goes
   to Anthropic under the student's own Claude account, like anything typed into Claude; what
   ChatGPT reads goes to OpenAI under the student's own ChatGPT account. TutorAI sends nothing
-  anywhere else and has no server. The card says this before the student connects.
+  anywhere else and has no server. The card says this before the student connects. This includes
+  the student's grades when Claude or ChatGPT asks for them (D12).
 - **ChatGPT's settings file.** TutorAI writes only its own table there and never reads the
   ChatGPT sign-in next to it. Tests point `CODEX_HOME` at a temporary folder.
 - **Saved files.** `get_file` writes only to `<data folder>/Claude/<course>/`, with names made safe

@@ -292,6 +292,26 @@ describe("the tools", () => {
     expect(old.pastLeftOut).toBeGreaterThan(0);
   });
 
+  it("Moodle: the student's own grades, live, without other students' data", async () => {
+    expect(await refusal(run("list_grades"))).toContain("Moodle is not connected");
+    await connectMoodle();
+    const totals = JSON.parse(await run("list_grades"));
+    expect(totals.courses).toEqual(
+      expect.arrayContaining([expect.objectContaining({ course: moodleCourse(101), total: "87.50" }), expect.objectContaining({ course: moodleCourse(102), total: null })]),
+    );
+    const one = JSON.parse(await run("list_grades", { course: moodleCourse(101) }));
+    expect(one.items.map((i: { name: string }) => i.name)).toEqual(["תרגיל 1", "תרגיל 2", "Course total"]);
+    expect(one.items[0]).toEqual({ name: "תרגיל 1", type: "assign", grade: "95.00", range: "0–100", percentage: "95.00 %", weight: "20.00 %", feedback: "יפה מאוד\nשימו לב לסעיף 3", graded: expect.any(String) });
+    expect(one.items[1]).toEqual({ name: "תרגיל 2", type: "assign", grade: null, range: "0–100" });
+    // Nothing about other students reaches Claude.
+    expect(JSON.stringify([totals, one])).not.toMatch(/rank|numusers|average|71\.00|60\.00/);
+    expect(await refusal(run("list_grades", { course: `piazza:${NET}` }))).toContain("Piazza has no grades");
+
+    moodleMock.fault = "noGrades";
+    expect(await refusal(run("list_grades"))).toContain("doesn't let apps read grades");
+    moodleMock.fault = "none";
+  });
+
   it("Piazza: list files and read one", async () => {
     expect(await piazza.connect(piazzaMock.email, piazzaMock.password)).toEqual({ ok: true });
     const listing = JSON.parse(await run("list_files", { course: `piazza:${NET}` }));
@@ -374,7 +394,7 @@ describe("the Claude Desktop bundle", () => {
     expect(Object.keys(zip.files).sort()).toEqual(["manifest.json", "server/", "server/index.js"]);
     const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
     expect(manifest).toMatchObject({ manifest_version: "0.3", name: "tutorai", version: "1.2.3", author: { name: "TutorAI" }, server: { type: "node", entry_point: "server/index.js", mcp_config: { command: "node", args: ["${__dirname}/server/index.js"] } } });
-    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(["list_courses", "list_files", "list_recordings", "get_file", "read_file", "list_deadlines"]);
+    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(["list_courses", "list_files", "list_recordings", "get_file", "read_file", "list_deadlines", "list_grades"]);
     expect(manifest).toEqual(bundleManifest("1.2.3", describeTools()));
     const launcher = await zip.file("server/index.js")!.async("string");
     expect(launcher).toBe(bundleLauncher({ file: "/Users/someone/.local/bin/tutorai", args: [] }));
@@ -398,7 +418,7 @@ describe("the Claude Desktop bundle", () => {
     const messages = got.lines.map((l) => JSON.parse(l));
     expect(messages.map((m) => m.id)).toEqual([0, 1]);
     expect(messages[0].result.serverInfo.name).toBe("tutorai");
-    expect(messages[1].result.tools).toHaveLength(6);
+    expect(messages[1].result.tools).toHaveLength(7);
   }, 30_000);
 
   it("quotes an awkward install path safely", () => {
@@ -503,7 +523,7 @@ describe("tutorai mcp", () => {
     expect(code).toBe(0);
     const messages = out.split("\n").filter(Boolean).map((l) => JSON.parse(l));
     expect(messages.map((m) => m.id)).toEqual([1, 2, 3]);
-    expect(messages[1].result.tools).toHaveLength(6);
+    expect(messages[1].result.tools).toHaveLength(7);
     expect(messages[2].result).toMatchObject({ isError: true });
     expect(messages[2].result.content[0].text).toContain("turned off in TutorAI");
     // Its temporary folder is gone when it exits.

@@ -28,7 +28,7 @@ const PAST_DEADLINES_S = 14 * 86400;
 const CACHE_CHARS = 20_000_000;
 
 export interface ToolDeps {
-  moodle: Pick<MoodleService, "enabled" | "status" | "courses" | "contents" | "recordings" | "deadlines" | "download">;
+  moodle: Pick<MoodleService, "enabled" | "status" | "courses" | "contents" | "recordings" | "deadlines" | "courseGrades" | "gradeItems" | "download">;
   piazza: Pick<PiazzaService, "enabled" | "status" | "courses" | "contents" | "download">;
   /** The student's switch (D8). */
   enabled(): Promise<boolean>;
@@ -246,6 +246,17 @@ export function createTools(d: ToolDeps): Tool[] {
 
   const courseArg = { type: "string", description: "A `course` id from list_courses." };
 
+  /** A Moodle that keeps grades from apps answers "not allowed" or "no such service": say that, not "Moodle is down". */
+  const gradesRead = async <T>(read: () => Promise<T>): Promise<T> => {
+    try {
+      return await read();
+    } catch (e) {
+      if (e instanceof MoodleError && (["forbidden", "unsupported", "other"].includes(e.kind) || e.code === "servicenotavailable"))
+        throw new ToolError("This Moodle doesn't let apps read grades (the institution has turned it off). The student can see their grades on the Moodle site itself.");
+      throw e;
+    }
+  };
+
   return [
     {
       name: "list_courses",
@@ -435,6 +446,53 @@ export function createTools(d: ToolDeps): Tool[] {
           ...(pastLeftOut ? { pastLeftOut, pastNote: "Deadlines that passed more than two weeks ago were left out. Pass include_past: true to see them." } : {}),
           ...(notChecked ? { coursesNotChecked: notChecked, coursesNote: "Older or hidden courses were not checked. Pass a course id to check one of them." } : {}),
         });
+      }),
+    },
+    {
+      name: "list_grades",
+      title: "List grades",
+      description:
+        "Moodle only. The student's own grades, live from Moodle and never kept. Without `course` it gives the course total of each Moodle course (blank where the lecturer hasn't released one). With `course` it gives every graded item in that course: grade, range, percentage, weight and the lecturer's feedback. Grades the lecturer hid are left out. They are the student's private data: use them for what the student asked.",
+      inputSchema: {
+        type: "object",
+        properties: { course: { ...courseArg, description: "Optional. A Moodle `course` id from list_courses." } },
+        additionalProperties: false,
+      },
+      run: guarded(async (args) => {
+        if (args.course !== undefined) {
+          const c = await course(args.course);
+          if (c.source !== "moodle") throw new ToolError("Piazza has no grades. Use a Moodle course.");
+          const items = await gradesRead(() => d.moodle.gradeItems(c.site, c.remoteCourseId, lang()));
+          return json({
+            course: moodleCourseId(c.site, c.remoteCourseId),
+            courseName: await courseName(moodleCourseId(c.site, c.remoteCourseId), c),
+            checkedAt: new Date((d.now ?? Date.now)()).toISOString(),
+            items: items.map((i) => ({
+              name: i.name,
+              type: i.kind,
+              grade: i.grade,
+              ...(i.range ? { range: i.range } : {}),
+              ...(i.percentage ? { percentage: i.percentage } : {}),
+              ...(i.letter && i.letter !== i.grade ? { letter: i.letter } : {}),
+              ...(i.weight ? { weight: i.weight } : {}),
+              ...(i.feedback ? { feedback: i.feedback } : {}),
+              ...(i.gradedAt ? { graded: iso(i.gradedAt) } : {}),
+            })),
+            ...(items.length ? {} : { note: "Moodle shows no graded items in this course for the student." }),
+          });
+        }
+        const live = (await connections()).filter((c) => !c.expired);
+        if (!live.length) throw new ToolError(`Moodle is not connected. ${OPEN_TUTORAI} connect Moodle in a course's files.`);
+        const courses: object[] = [];
+        for (const c of live) {
+          const all = await moodleCourses(c.site);
+          const totals = new Map((await gradesRead(() => d.moodle.courseGrades(c.site))).map((g) => [g.courseId, g.grade]));
+          for (const r of all) {
+            if (r.hidden) continue;
+            courses.push({ course: moodleCourseId(c.site, r.id), name: r.displayname || r.fullname, total: totals.get(r.id) ?? null, current: current(r) });
+          }
+        }
+        return json({ checkedAt: new Date((d.now ?? Date.now)()).toISOString(), courses, note: "For the grades of each assignment and exam, call list_grades with a course." });
       }),
     },
   ];

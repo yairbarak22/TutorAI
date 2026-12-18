@@ -24,8 +24,8 @@ export type App = "claude" | "chatgpt";
 
 export const lead = () =>
   t(
-    "Claude או ChatGPT קוראים את הקורסים, הקבצים, תמלולי ההרצאות והמטלות שלכם, תמיד מעודכן.",
-    "Claude or ChatGPT reads your courses, files, lecture transcripts and deadlines, always up to date.",
+    "Claude או ChatGPT קוראים את הקורסים, הקבצים, תמלולי ההרצאות, המטלות והציונים שלכם, תמיד מעודכן.",
+    "Claude or ChatGPT reads your courses, files, lecture transcripts, deadlines and grades, always up to date.",
   );
 
 export const privacy = () =>
@@ -328,7 +328,7 @@ export function ClaudeDesktopRows() {
       {row(
         "claude",
         "Claude Desktop",
-        `${t("Claude Desktop קורא את הקורסים, הקבצים, תמלולי ההרצאות והמטלות שלכם, תמיד מעודכן.", "Claude Desktop reads your courses, files, lecture transcripts and deadlines, always up to date.")} ${appPrivacy("claude")}`,
+        `${t("Claude Desktop קורא את הקורסים, הקבצים, תמלולי ההרצאות, המטלות והציונים שלכם, תמיד מעודכן.", "Claude Desktop reads your courses, files, lecture transcripts, deadlines and grades, always up to date.")} ${appPrivacy("claude")}`,
         <Button variant="secondary" size="sm" disabled={c.busy} onClick={() => c.connect("claude")}>
           {t("התקנה מחדש ב-Claude", "Install in Claude again")}
         </Button>,

@@ -105,6 +105,8 @@ describe("deadlines", () => {
       "core_course_get_contents",
       "core_enrol_get_users_courses",
       "core_webservice_get_site_info",
+      "gradereport_overview_get_course_grades",
+      "gradereport_user_get_grade_items",
       "mod_assign_get_assignments",
       "mod_assign_get_submission_status",
       "mod_lti_get_ltis_by_courses",
