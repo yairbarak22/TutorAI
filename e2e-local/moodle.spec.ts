@@ -31,7 +31,7 @@ test.beforeEach(async () => {
 async function openHome(page: Page) {
   const { code } = (await control("/control/code")) as { code: string };
   await page.goto(`/open?code=${code}`);
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   const tip = page.getByRole("dialog", { name: "TutorAI רץ במחשב שלכם" }).getByRole("button", { name: "הבנתי" });

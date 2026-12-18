@@ -6,9 +6,31 @@
 [![Star on GitHub](https://img.shields.io/github/stars/yairbarak22/TutorAI?label=%E2%AD%90%20Star&labelColor=black&color=4F46E5&style=for-the-badge)](https://github.com/yairbarak22/TutorAI)
 [![Languages](https://img.shields.io/badge/Hebrew%20%7C%20English-RTL%20%2B%20LTR-4F46E5?labelColor=black&style=for-the-badge)](#)
 
-![Topics by lecture: one card per lecture with what it covered, its key concepts colored by mastery, and its slides, tutorial and recording](docs/screenshots/weeks.png)
+TutorAI is an open-source study companion for university students. Use it in one of two ways:
 
-TutorAI is an open-source study companion for university students.
+- **[Connect your Moodle and Piazza to Claude or ChatGPT](#connect-moodle-and-piazza-to-claude-or-chatgpt).** The Claude or ChatGPT app on your computer reads all your lectures, lecture transcripts, files and deadlines, organized by course. Nothing to upload and no AI model to set up.
+- **[Study with TutorAI](#study-with-tutorai).** Lecture summaries, a tutor that cites your material, quizzes, flashcards and practice exams.
+
+## Connect Moodle and Piazza to Claude or ChatGPT
+
+![Moodle, Panopto lecture transcripts and Piazza go through TutorAI on your computer, read-only and organized by course, to Claude Desktop, which answers "What's new in my courses this week?"; it works the same in the ChatGPT app](docs/screenshots/connect.png)
+
+1. [Install TutorAI on your computer](#install-tutorai-on-your-computer) (one line).
+2. Choose **Connect Moodle and Piazza to Claude or ChatGPT**.
+3. Sign in to Moodle and Piazza once, and connect Claude Desktop or the ChatGPT app with one click.
+
+Then ask Claude or ChatGPT about your courses, for example *"What's new in my courses this week?"* or *"Summarize the last lecture in Linear Algebra."*
+
+- **Always up to date:** they read Moodle and Piazza live, not a copy.
+- **Read-only:** TutorAI never changes anything in Moodle or Piazza.
+- **Your sign-ins stay on your computer.** Claude and ChatGPT never get your Moodle token or Piazza session. What they read goes to Anthropic or OpenAI under your own account, like any conversation with them.
+- Works in the Claude and ChatGPT desktop apps (Mac and Windows), not on the web or your phone. Moodle works at Reichman University today ([more](docs/moodle.md)). How it works: [docs/claude-desktop.md](docs/claude-desktop.md).
+
+You can add the study app later from the same page.
+
+## Study with TutorAI
+
+![Topics by lecture: one card per lecture with what it covered, its key concepts colored by mastery, and its slides, tutorial and recording](docs/screenshots/weeks.png)
 
 Upload a course's slides, tutorials and lecture recordings and it explains what each lecture covered, tracks what you already know, and gives you tools that help you learn instead of handing you answers. It runs in your browser with nothing to install and no server, and your materials stay on your computer. If you already pay for Claude or ChatGPT, a one-line install lets you use that plan instead of an API key.
 
@@ -138,12 +160,9 @@ The easiest way is the [one-line setup with Claude](#set-it-up-with-claude-in-on
 
 You can install the site as an app from the browser menu.
 
-### Use your Claude or ChatGPT plan instead of an API key
+### Install TutorAI on your computer
 
-Install **TutorAI Local** on your computer with one line. It opens TutorAI in your usual browser and lets you connect:
-
-- **A Claude plan (Pro / Max)** through Anthropic's official Claude Code, which you sign in to yourself. TutorAI never sees your sign-in, and usage counts against your plan. Your use of Claude Code is subject to [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
-- **A ChatGPT plan (Plus / Pro)** with **Continue with ChatGPT** (OpenAI's sign-in for open-source apps).
+TutorAI on your computer connects Moodle and Piazza to Claude or ChatGPT, and lets the study app use the Claude or ChatGPT plan you already pay for. Install it with one line.
 
 macOS or Linux, in Terminal:
 
@@ -163,6 +182,13 @@ The installer downloads the program for your computer from this repository's Git
 - **Done for now?** Just close the browser. TutorAI stops by itself after 15 minutes without use, and everything is already saved.
 
 It saves your data in `Documents/TutorAI` (in any browser) and updates itself. `tutorai uninstall` removes it, and your data folder is kept.
+
+### Use your Claude or ChatGPT plan instead of an API key
+
+In TutorAI on your computer ([install](#install-tutorai-on-your-computer)), choose **Study with TutorAI** and connect:
+
+- **A Claude plan (Pro / Max)** through Anthropic's official Claude Code, which you sign in to yourself. TutorAI never sees your sign-in, and usage counts against your plan. Your use of Claude Code is subject to [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
+- **A ChatGPT plan (Plus / Pro)** with **Continue with ChatGPT** (OpenAI's sign-in for open-source apps).
 
 ## Privacy
 

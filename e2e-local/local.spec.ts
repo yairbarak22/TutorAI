@@ -42,7 +42,7 @@ test.beforeEach(async () => {
 test("opens from a one-time link; the link can't be reused; data is saved in the folder", async ({ page, browser }) => {
   const { code } = (await control("/control/code")) as { code: string };
   await page.goto(`/open?code=${code}`);
-  await expect(page.getByRole("button", { name: "בואו נתחיל" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /ללמוד עם TutorAI/ })).toBeVisible();
 
   const other = await browser.newContext({ baseURL: `http://127.0.0.1:${state().port}` });
   const second = await other.newPage();
@@ -50,7 +50,7 @@ test("opens from a one-time link; the link can't be reused; data is saved in the
   await expect(second.getByText("הקישור הזה כבר לא תקף")).toBeVisible();
   await other.close();
 
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   // No storage step in the local version: straight to connecting the AI.
   await expect(page.getByRole("heading", { name: "איך לחבר את ה-AI?" })).toBeVisible();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
@@ -68,7 +68,7 @@ test("opens from a one-time link; the link can't be reused; data is saved in the
 
 test("connects a ChatGPT plan through Sign in with ChatGPT and answers with it", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   await page.getByRole("radio", { name: /מנוי ChatGPT/ }).click();
   const popup = page.waitForEvent("popup");
   await page.getByRole("button", { name: "Continue with ChatGPT" }).click();
@@ -110,7 +110,7 @@ test("connects a ChatGPT plan through Sign in with ChatGPT and answers with it",
 test("connects a Claude plan through the official CLI's own sign-in", async ({ page }) => {
   test.skip(process.platform === "win32", "the fake CLI is a shell script; Windows supports only the native claude.exe");
   await openApp(page);
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   await page.getByRole("radio", { name: /מנוי Claude/ }).click();
   await expect(page.getByText("תנאים של Anthropic")).toBeVisible();
   // One button: the fake CLI is already installed, so it goes straight to sign-in.
@@ -132,7 +132,7 @@ test("connects a Claude plan through the official CLI's own sign-in", async ({ p
 
 test("Home: the card walks through the steps and connects Claude Desktop and ChatGPT side by side; Settings turns each off", async ({ page }) => {
   await openApp(page);
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   await dismissTip(page);
@@ -158,7 +158,7 @@ test("Home: the card walks through the steps and connects Claude Desktop and Cha
   await piazza.getByLabel("אימייל").fill("student@example.edu");
   await piazza.getByLabel("סיסמה").fill("correct horse battery");
   await piazza.getByRole("button", { name: "התחברות" }).click();
-  await piazza.getByRole("button", { name: "לבחירת קורסים" }).click();
+  await piazza.getByRole("button", { name: "סיום" }).click();
   await expect(piazza).toHaveCount(0);
   await expect(home.getByTestId("claude-step-piazza").getByText("מחובר", { exact: true })).toBeVisible();
   await home.getByRole("button", { name: "חיבור ל-Claude Desktop" }).click();
@@ -193,6 +193,58 @@ test("Home: the card walks through the steps and connects Claude Desktop and Cha
   await expect(chatgpt.getByRole("button", { name: "חיבור ל-ChatGPT" })).toBeVisible();
   expect(settings().mcpEnabled).toBe(false);
   expect(readFileSync(codex, "utf8")).toBe('model = "x"\n\n[mcp_servers.other]\ncommand = "other"\n');
+});
+
+test("connect only: Moodle, Piazza and ChatGPT without an AI model, then the connections page, which stays until an AI is connected", async ({ page }) => {
+  const codex = join(dirname(state().config), "codex", "config.toml");
+  rmSync(codex, { force: true });
+  await openApp(page);
+  // Two equal paths on the welcome page.
+  await expect(page.getByRole("button", { name: /ללמוד עם TutorAI/ })).toBeVisible();
+  await page.getByRole("button", { name: /לחבר את Moodle ו-Piazza ל-Claude או ל-ChatGPT/ }).click();
+
+  // Moodle can be skipped.
+  await expect(page.getByTestId("connect-step-moodle")).toBeVisible();
+  await page.getByRole("button", { name: "דילוג" }).click();
+  // Piazza: the sign-in only, no course picking.
+  await page.getByTestId("connect-step-piazza").getByRole("button", { name: "התחברות ל-Piazza" }).click();
+  const piazza = page.getByRole("dialog", { name: "חיבור ל-Piazza" });
+  await piazza.getByLabel("אימייל").fill("student@example.edu");
+  await piazza.getByLabel("סיסמה").fill("correct horse battery");
+  await piazza.getByRole("button", { name: "התחברות" }).click();
+  await piazza.getByRole("button", { name: "סיום" }).click();
+  await expect(piazza).toHaveCount(0);
+  await expect(page.getByTestId("connect-step-piazza").getByText("Piazza מחובר")).toBeVisible();
+  await page.getByRole("button", { name: "המשך" }).click();
+  // ChatGPT: TutorAI's table goes into the ChatGPT app's settings file.
+  await page.getByTestId("connect-step-apps").getByRole("button", { name: "חיבור ל-ChatGPT" }).click();
+  await expect(page.getByTestId("connect-step-apps").getByText("ChatGPT מחובר")).toBeVisible();
+  expect(readFileSync(codex, "utf8")).toMatch(/\[mcp_servers\.tutorai\]/);
+  await page.getByRole("button", { name: "המשך" }).click();
+  await expect(page.getByTestId("connect-step-done")).toBeVisible();
+  await page.getByRole("button", { name: "סיום" }).click();
+
+  // The connections page: what is connected, and the course names Claude and ChatGPT can read.
+  await dismissTip(page);
+  const home = page.getByTestId("connect-home");
+  await expect(home.getByTestId("connect-home-courses").getByText("Graph Theory")).toBeVisible();
+  await expect(home.getByTestId("connect-home-status").getByRole("button", { name: "חיבור Moodle" })).toBeVisible();
+  const saved = JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { connectOnly?: boolean };
+  expect(saved.connectOnly).toBe(true);
+
+  // Opened again: still the connections page, not onboarding.
+  await openApp(page);
+  await expect(page.getByTestId("connect-home")).toBeVisible();
+  // Settings from its link, and back.
+  await page.getByRole("link", { name: "הגדרות" }).click();
+  await expect(page.getByTestId("chatgpt-desktop")).toBeVisible();
+  await page.getByRole("link", { name: "חזרה לחיבורים" }).click();
+  // Connecting an AI leads to the usual AI step.
+  await page.getByRole("button", { name: "חיבור AI" }).click();
+  await expect(page.getByRole("heading", { name: "איך לחבר את ה-AI?" })).toBeVisible();
+  await page.getByRole("radio", { name: /רק לנסות/ }).click();
+  await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
+  await expect(page.getByTestId("claude-desktop-home")).toBeVisible();
 });
 
 test("other websites can't use the local server", async ({ page }) => {

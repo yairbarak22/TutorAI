@@ -100,6 +100,11 @@ export const Settings = z.object({
   mcpEnabled: z.boolean().optional(),
   /** Claude Desktop was connected. Unset from before ChatGPT could connect: then it follows `mcpEnabled` (D11). */
   mcpClaude: z.boolean().optional(),
+  /**
+   * The student chose "connect Moodle and Piazza to Claude or ChatGPT" in onboarding, without an AI
+   * model in TutorAI: with no model set, the app opens on the connections page instead of onboarding.
+   */
+  connectOnly: z.boolean().optional(),
 });
 export type Settings = z.infer<typeof Settings>;
 /** Claude Desktop and the ChatGPT app reading Moodle and Piazza through `tutorai mcp` (docs/rfc-mcp.md). */

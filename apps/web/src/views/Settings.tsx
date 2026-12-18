@@ -16,7 +16,7 @@ import { ApiKeyForm } from "../ui/ApiKey.tsx";
 import { Alert, Badge, Button, Row, Tabs, errorMessage } from "../ui/components.tsx";
 import { fmtTime, switchLanguage, t, useLanguage } from "../i18n.tsx";
 
-export function Settings() {
+export function Settings({ initialTab = "ai" }: { initialTab?: "ai" | "data" | "about" } = {}) {
   const engine = useEngine();
   const lang = useLanguage();
   const [msg, setMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -31,7 +31,7 @@ export function Settings() {
   const local = localServer();
   const planUsage = usage.filter((u) => u.model.startsWith(PLAN_MODEL_PREFIX));
 
-  const [tab, setTab] = useState<"ai" | "data" | "about">("ai");
+  const [tab, setTab] = useState<"ai" | "data" | "about">(initialTab);
   return (
     <div className="max-w-3xl">
       <h1 className="text-[24px] font-semibold tracking-tight">{t("הגדרות", "Settings")}</h1>

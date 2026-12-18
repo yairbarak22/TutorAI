@@ -120,8 +120,8 @@ export const liveConnection = (status: MoodleStatus | null, site?: string): Mood
 
 const HELP_AFTER_MS = 8000;
 
-/** `onConnected` is called from the last step; the parent closes the dialog. */
-export function MoodleConnect({ open, onClose, onConnected, institutionId }: { open: boolean; onClose: () => void; onConnected: (site: string) => void; institutionId?: string }) {
+/** `onConnected` is called from the last step; the parent closes the dialog. `signInOnly`: no course picking follows, so the last button says "Done". */
+export function MoodleConnect({ open, onClose, onConnected, institutionId, signInOnly }: { open: boolean; onClose: () => void; onConnected: (site: string) => void; institutionId?: string; signInOnly?: boolean }) {
   const [institutions, setInstitutions] = useState<MoodleInstitutions["institutions"]>([]);
   const [chosen, setChosen] = useState("");
   const [choices, setChoices] = useState<MoodleCandidate[]>([]);
@@ -392,7 +392,7 @@ export function MoodleConnect({ open, onClose, onConnected, institutionId }: { o
               className="w-full"
               onClick={() => onConnected(connection.site)}
             >
-              {t("לבחירת קורסים", "Choose courses")}
+              {signInOnly ? t("סיום", "Done") : t("לבחירת קורסים", "Choose courses")}
             </Button>
           </>
         )}
@@ -572,6 +572,7 @@ export function MoodleFlow({ open, onClose, linkCourseId, signInFirst, provider 
   return (
     <>
       <p.Connect
+        signInOnly={signInFirst}
         open={connecting}
         onClose={() => {
           setConnecting(false);

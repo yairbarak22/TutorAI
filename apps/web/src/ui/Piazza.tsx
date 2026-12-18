@@ -55,8 +55,8 @@ export function usePiazzaStatus(active = true) {
   return { status, reload };
 }
 
-/** `onConnected` is called from the last step; the parent closes the dialog. */
-export function PiazzaConnect({ open, onClose, onConnected }: { open: boolean; onClose: () => void; onConnected: (site: string) => void }) {
+/** `onConnected` is called from the last step; the parent closes the dialog. `signInOnly`: no course picking follows, so the last button says "Done". */
+export function PiazzaConnect({ open, onClose, onConnected, signInOnly }: { open: boolean; onClose: () => void; onConnected: (site: string) => void; signInOnly?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,7 +123,7 @@ export function PiazzaConnect({ open, onClose, onConnected }: { open: boolean; o
           <>
             <Alert kind="success">{name ? t(`מחוברים ל-Piazza בתור ${name}.`, `Connected to Piazza as ${name}.`) : t("מחוברים ל-Piazza.", "Connected to Piazza.")}</Alert>
             <Button className="w-full" onClick={() => onConnected("piazza")}>
-              {t("לבחירת קורסים", "Choose courses")}
+              {signInOnly ? t("סיום", "Done") : t("לבחירת קורסים", "Choose courses")}
             </Button>
           </>
         )}

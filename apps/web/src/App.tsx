@@ -6,6 +6,7 @@ import { Alert, Button, Modal, Spinner, errorMessage } from "./ui/components.tsx
 import { ApiKeyForm } from "./ui/ApiKey.tsx";
 import { CitationProvider } from "./ui/Citations.tsx";
 import { Onboarding } from "./views/Onboarding.tsx";
+import { ConnectHome } from "./ui/ConnectOnly.tsx";
 import { FirstCourse } from "./views/FirstCourse.tsx";
 import { Home, NewCourse } from "./views/Home.tsx";
 import { Crumbs, Shell, sectionLabel } from "./ui/Shell.tsx";
@@ -32,12 +33,15 @@ export function App() {
   const [boot, setBoot] = useState<Boot>({ stage: "loading" });
   // Just finished onboarding with a real AI and no courses yet: bring in the lectures first.
   const [firstCourse, setFirstCourse] = useState(false);
+  // Chose "connect Moodle and Piazza to Claude or ChatGPT" and has no AI model: the connections page, not the study app.
+  // "add-ai" = they asked to connect an AI from that page.
+  const [connectOnly, setConnectOnly] = useState<false | "home" | "add-ai">(false);
 
-  const startWith = async (root: DataRoot, db?: Uint8Array, fromOnboarding?: { demo: boolean }) => {
+  const startWith = async (root: DataRoot, db?: Uint8Array, fromOnboarding?: { askCourses: boolean }) => {
     try {
       const engine = await Engine.start(root, db);
       setEngine(engine);
-      if (fromOnboarding && !fromOnboarding.demo && engine.store.courses().length === 0) setFirstCourse(true);
+      if (fromOnboarding?.askCourses && engine.store.courses().length === 0) setFirstCourse(true);
       setBoot({ stage: "ready" });
     } catch (e) {
       setBoot({ stage: "error", message: errorMessage(e) });
@@ -50,11 +54,17 @@ export function App() {
       if (localNeedsOpen()) return setBoot({ stage: "open-from-icon" });
       // The website, in a browser that has TutorAI installed: go there instead (platform/launch.ts).
       if (!local && handoff && knowsComputerApp() && !staysOnWebsite()) return setBoot({ stage: "handoff" });
-      if (local) secrets.hydrate(await localApi.settings());
+      const settings = local ? await localApi.settings() : null;
+      if (settings) secrets.hydrate(settings);
       const r = await restoreStorage();
       const configured =
         secrets.getApiKey() || secrets.keyIsSessionOnly() || secrets.isDemo() || secrets.getLocal() || (local && isPlanProvider(secrets.getProvider()));
-      if (r.status === "ready" && configured) await startWith(r.root);
+      // Connected an AI since choosing "connect only"? Then the study app, as for everyone else.
+      const connectHome = !configured && !!settings?.connectOnly;
+      if (r.status === "ready" && (configured || connectHome)) {
+        setConnectOnly(connectHome ? "home" : false);
+        await startWith(r.root);
+      }
       else if (r.status === "needs-permission") setBoot({ stage: "permission", folderName: r.folderName, grant: r.grant });
       else setBoot({ stage: "onboarding" });
   };
@@ -87,7 +97,15 @@ export function App() {
         }}
       />
     );
-  if (boot.stage === "onboarding") return <Onboarding onDone={(root, demo) => void startWith(root, undefined, { demo })} />;
+  if (boot.stage === "onboarding")
+    return (
+      <Onboarding
+        onDone={(root, demo, connect) => {
+          setConnectOnly(connect ? "home" : false);
+          void startWith(root, undefined, { askCourses: !demo && !connect });
+        }}
+      />
+    );
   if (boot.stage === "open-from-icon")
     return (
       <div className="mx-auto mt-[15vh] max-w-md space-y-3 p-6 text-center">
@@ -119,6 +137,19 @@ export function App() {
         </div>
       </div>
     );
+  if (connectOnly === "add-ai")
+    return (
+      <Onboarding
+        aiOnly
+        onBack={() => setConnectOnly("home")}
+        onDone={(root, demo) => {
+          setConnectOnly(false);
+          setBoot({ stage: "loading" });
+          void startWith(root, undefined, { askCourses: !demo });
+        }}
+      />
+    );
+  if (connectOnly === "home") return <ConnectApp onAddAI={() => setConnectOnly("add-ai")} />;
   if (firstCourse) {
     const total = localServer() ? 3 : 4;
     return <FirstCourse step={total - 1} total={total} onDone={() => setFirstCourse(false)} />;
@@ -156,6 +187,22 @@ function SessionKeyPrompt() {
         {t("המשך במצב הדגמה", "Continue in demo mode")}
       </Button>
     </Modal>
+  );
+}
+
+/** The "connect only" student: the connections page, and Settings from its link. */
+function ConnectApp({ onAddAI }: { onAddAI: () => void }) {
+  const route = useRoute();
+  if (route.name !== "settings") return <ConnectHome onAddAI={onAddAI} />;
+  return (
+    <div className="min-h-screen bg-canvas">
+      <div className="mx-auto max-w-3xl px-5 pt-8 pb-12">
+        <a href={href.home()} className="mb-6 inline-block text-[13px] text-muted underline hover:text-ink">
+          {t("חזרה לחיבורים", "Back to connections")}
+        </a>
+        <Settings initialTab="data" />
+      </div>
+    </div>
   );
 }
 

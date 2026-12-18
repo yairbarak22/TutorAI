@@ -50,8 +50,8 @@ export interface SourceProvider {
   available(): boolean;
   problem(kind: string | undefined, about?: "file" | "signin"): string;
   errorKindOf(e: unknown): string;
-  /** The sign-in dialog. `onConnected` gets the site that was connected. */
-  Connect(props: { open: boolean; onClose: () => void; onConnected: (site: string) => void }): ReactNode;
+  /** The sign-in dialog. `onConnected` gets the site that was connected. `signInOnly`: nothing follows the sign-in. */
+  Connect(props: { open: boolean; onClose: () => void; onConnected: (site: string) => void; signInOnly?: boolean }): ReactNode;
   /** The working connection to start from, or null when the student must sign in first. */
   connection(): Promise<{ site: string; siteName?: string } | null>;
   /** Whether the course's site is connected now (a hook: call it in the same place on every render). */
