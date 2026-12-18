@@ -35,7 +35,7 @@ test.beforeEach(async () => {
 async function openHome(page: Page) {
   const { code } = (await control("/control/code")) as { code: string };
   await page.goto(`/open?code=${code}`);
-  await page.getByRole("button", { name: "בואו נתחיל" }).click();
+  await page.getByRole("button", { name: /ללמוד עם TutorAI/ }).click();
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   const tip = page.getByRole("dialog", { name: "TutorAI רץ במחשב שלכם" }).getByRole("button", { name: "הבנתי" });
@@ -124,7 +124,7 @@ test("says so when Piazza ends the session, and lets the student sign in again",
   await dialog.getByLabel("סיסמה").fill(PASSWORD);
   await dialog.getByRole("button", { name: "התחברות" }).click();
   await expect(dialog.getByText("מחוברים ל-Piazza בתור Test Student.")).toBeVisible({ timeout: 15_000 });
-  await dialog.getByRole("button", { name: "לבחירת קורסים" }).click();
+  await dialog.getByRole("button", { name: "סיום" }).click();
   await expect(strip.getByRole("button", { name: "בדיקה ב-Piazza עכשיו" })).toBeVisible();
   await expect(strip.getByText("החיבור ל-Piazza הסתיים. התחברו שוב.")).toHaveCount(0);
 });

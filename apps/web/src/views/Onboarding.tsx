@@ -1,23 +1,42 @@
-import { useRef, useState, type ReactNode } from "react";
-import { ChartLine, ClipboardCheck, FolderOpen, Globe, GraduationCap, Lock, CalendarRange, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChartLine, ClipboardCheck, FolderOpen, Globe, GraduationCap, Lock, CalendarRange, Plug, Upload } from "lucide-react";
 import { folderSupported, importBackup, pickFolder, serverRoot, useBrowserStorage, type DataRoot } from "../platform/storage.ts";
 import { secrets } from "../platform/secrets.ts";
-import { localServer } from "../platform/local-server.ts";
+import { localApi, localServer } from "../platform/local-server.ts";
 import { ConnectionPicker } from "../ui/ConnectionPicker.tsx";
+import { ConnectOnboarding } from "../ui/ConnectOnly.tsx";
 import { Alert, Badge, Button, IconTile, errorMessage } from "../ui/components.tsx";
 import { switchLanguage, t, useLanguage } from "../i18n.tsx";
 
 /**
  * Under 3 minutes: welcome → storage (skipped in TutorAI Local) → connect the AI → bring in courses
  * (that last step runs once the app has started, in views/FirstCourse.tsx).
+ *
+ * In TutorAI Local the welcome page offers two equal paths: this one, or connecting Moodle and Piazza
+ * to Claude or ChatGPT and nothing else (ui/ConnectOnly.tsx), which ends with `onDone(root, false, true)`.
+ * `aiOnly` starts at the AI step: the student on the connections page who now wants the study app too.
  */
-export function Onboarding({ onDone }: { onDone: (root: DataRoot, demo: boolean) => void }) {
+export function Onboarding({ onDone, aiOnly, onBack }: { onDone: (root: DataRoot, demo: boolean, connectOnly?: boolean) => void; aiOnly?: boolean; onBack?: () => void }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [connect, setConnect] = useState(false);
+  // The "connect" path needs TutorAI on the computer with the Claude and ChatGPT connection available.
+  // null while TutorAI Local is still being asked, so the welcome page doesn't change under the student.
+  const [canConnect, setCanConnect] = useState<boolean | null>(localServer() && !aiOnly ? null : false);
   const [root, setRoot] = useState<DataRoot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canFolder = folderSupported();
   const local = localServer();
   const backupInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (local && !aiOnly)
+      void localApi.mcp().then(
+        (s) => setCanConnect(s.available && (!!local.features.moodle || !!local.features.piazza)),
+        () => setCanConnect(false),
+      );
+    if (aiOnly) void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** TutorAI Local: the data folder is set up by the server, so skip the storage step. */
   const start = async () => {
@@ -53,7 +72,21 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot, demo: boolean)
   const optionCls =
     "flex w-full items-start gap-3 rounded-xl border border-black/10 bg-white p-4 text-start transition hover:border-black/25 hover:bg-black/[0.015]";
   // The last step, bringing in courses, comes after the AI is connected (views/FirstCourse.tsx).
-  const steps = local ? [1, 3, 4] : [1, 2, 3, 4];
+  const steps = aiOnly ? [3, 4] : local ? [1, 3, 4] : [1, 2, 3, 4];
+  if (connect)
+    return (
+      <ConnectOnboarding
+        onBack={() => setConnect(false)}
+        onDone={async () => {
+          try {
+            onDone(root ?? (await serverRoot()), false, true);
+          } catch (e) {
+            setConnect(false);
+            setError(errorMessage(e));
+          }
+        }}
+      />
+    );
   return (
     <OnboardingFrame current={steps.indexOf(step)} total={steps.length}>
         {error && (
@@ -62,7 +95,56 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot, demo: boolean)
           </div>
         )}
 
-        {step === 1 && (
+        {step === 1 && canConnect && !aiOnly && (
+          <div className="space-y-6" data-testid="welcome-choice">
+            <div className="text-center">
+              <h2 className="text-[26px] font-semibold leading-tight tracking-tight">{t("מה תרצו לעשות?", "What would you like to do?")}</h2>
+              <p className="mt-2 text-[14px] text-muted">{t("אפשר להתחיל באחד ולהוסיף את השני אחר כך.", "You can start with one and add the other later.")}</p>
+            </div>
+            <div className="space-y-2.5">
+              <button type="button" onClick={() => setConnect(true)} className={optionCls}>
+                <IconTile grad={3} size="sm">
+                  <Plug size={16} />
+                </IconTile>
+                <span>
+                  <span className="block text-[14px] font-medium text-ink">{t("לחבר את Moodle ו-Piazza ל-Claude או ל-ChatGPT", "Connect Moodle and Piazza to Claude or ChatGPT")}</span>
+                  <span className="mt-1 block text-[12.5px] leading-relaxed text-muted">
+                    {t(
+                      "האפליקציה שלכם במחשב קוראת את הקורסים, הקבצים, תמלולי ההרצאות והמטלות, מסודרים לפי קורס. בלי מודל AI ובלי העלאת קבצים.",
+                      "Your desktop app reads your courses, files, lecture transcripts and deadlines, organized by course. No AI model and no uploads.",
+                    )}
+                  </span>
+                </span>
+              </button>
+              <button type="button" onClick={() => void start()} className={optionCls}>
+                <IconTile grad={6} size="sm">
+                  <GraduationCap size={16} />
+                </IconTile>
+                <span>
+                  <span className="block text-[14px] font-medium text-ink">{t("ללמוד עם TutorAI", "Study with TutorAI")}</span>
+                  <span className="mt-1 block text-[12.5px] leading-relaxed text-muted">
+                    {t(
+                      "סיכומים, מורה פרטי שמצטט את החומר, חידונים, מבחנים בסגנון המבחנים לדוגמה ותוכנית לימוד עד המבחן.",
+                      "Summaries, a tutor that cites your material, quizzes, exams in the style of the sample exams and a study plan up to the exam.",
+                    )}
+                  </span>
+                </span>
+              </button>
+            </div>
+            <p className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted">
+              <Lock size={14} className="mt-0.5 shrink-0" />
+              <span>
+                <b className="font-medium text-ink-2">{t("פרטיות:", "Privacy:")}</b>{" "}
+                {t(
+                  "אין לנו שרת. הקבצים וההתחברויות נשמרים במחשב שלכם, ומה ש-Claude או ChatGPT קוראים עובר אליהם בחשבון שלכם.",
+                  "We have no server. Your files and sign-ins are kept on your computer, and what Claude or ChatGPT reads goes to them under your own account.",
+                )}
+              </span>
+            </p>
+          </div>
+        )}
+
+        {step === 1 && canConnect === false && !aiOnly && (
           <div className="space-y-6">
             <div className="text-center">
               <h2 className="text-[26px] font-semibold leading-tight tracking-tight">{t("ללמוד חכם יותר, מהחומר שלכם", "Study smarter, from your own material")}</h2>
@@ -176,7 +258,14 @@ export function Onboarding({ onDone }: { onDone: (root: DataRoot, demo: boolean)
                 finish(false);
               }}
             />
-            {local && root && (
+            {aiOnly && onBack && (
+              <div className="text-center">
+                <button type="button" className="cursor-pointer text-[12.5px] text-muted underline" onClick={onBack}>
+                  {t("חזרה", "Back")}
+                </button>
+              </div>
+            )}
+            {local && root && !aiOnly && (
               <div className="text-center text-[12.5px] text-muted">
                 {t("עוברים מהגרסה בדפדפן?", "Moving from the browser version?")}{" "}
                 <button type="button" className="cursor-pointer underline" onClick={() => backupInput.current?.click()}>

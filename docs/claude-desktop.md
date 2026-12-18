@@ -10,7 +10,9 @@ Claude gets the same, current view you would see on Moodle or Piazza yourself. I
 
 ## How to connect
 
-The card **Your Moodle and Piazza inside Claude and ChatGPT** on the home page shows the steps, each with its own button:
+**New to TutorAI?** On the first page choose **Connect Moodle and Piazza to Claude or ChatGPT**. It walks you through the same three steps (Moodle, Piazza, then Claude or ChatGPT), each of which you can skip, without setting up an AI model in TutorAI. After that TutorAI opens on a page with your connections and the courses Claude and ChatGPT can see; **Connect an AI** there adds the study app whenever you want it.
+
+**Already using TutorAI?** The card **Your Moodle and Piazza inside Claude and ChatGPT** on the home page shows the steps, each with its own button:
 
 1. **Connect Moodle** and/or **Connect Piazza**, if you haven't yet ([Moodle](moodle.md), [Piazza](piazza.md)). A step you already did is marked as connected.
 2. The last step, **Claude or ChatGPT**, has two buttons side by side. Press the one for the app you use, or both (the same buttons are in **Settings → Data**):
