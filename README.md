@@ -8,7 +8,7 @@
 
 TutorAI is an open-source study companion for university students. Use it in one of two ways:
 
-- **[Connect your Moodle and Piazza to Claude or ChatGPT](#connect-moodle-and-piazza-to-claude-or-chatgpt).** The Claude or ChatGPT app on your computer reads all your lectures, lecture transcripts, files and deadlines, organized by course. Nothing to upload and no AI model to set up.
+- **[Connect your Moodle and Piazza to Claude or ChatGPT](#connect-moodle-and-piazza-to-claude-or-chatgpt).** The Claude or ChatGPT app on your computer reads all your lectures, lecture transcripts, files, deadlines and grades, organized by course. Nothing to upload and no AI model to set up.
 - **[Study with TutorAI](#study-with-tutorai).** Lecture summaries, a tutor that cites your material, quizzes, flashcards and practice exams.
 
 ## Connect Moodle and Piazza to Claude or ChatGPT
@@ -19,7 +19,7 @@ TutorAI is an open-source study companion for university students. Use it in one
 2. Choose **Connect Moodle and Piazza to Claude or ChatGPT**.
 3. Sign in to Moodle and Piazza once, and connect Claude Desktop or the ChatGPT app with one click.
 
-Then ask Claude or ChatGPT about your courses, for example *"What's new in my courses this week?"* or *"Summarize the last lecture in Linear Algebra."*
+Then ask Claude or ChatGPT about your courses, for example *"What's new in my courses this week?"*, *"Summarize the last lecture in Linear Algebra"* or *"What are my grades in Graph Theory so far?"*
 
 - **Always up to date:** they read Moodle and Piazza live, not a copy.
 - **Read-only:** TutorAI never changes anything in Moodle or Piazza.

@@ -39,6 +39,8 @@ import {
   statusCandidates,
   type SubmissionStatus,
   type TimelineAnswer,
+  gradeItemsOf,
+  type GradeItem,
 } from "@tutorai/moodle";
 import type { MoodleContents, MoodleDeadlines, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleRecordings, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
 import { loadSettings } from "../config.ts";
@@ -105,6 +107,10 @@ export interface MoodleService {
   recordings(site: string, remoteCourseId: number, fresh: boolean): Promise<MoodleRecordings>;
   /** Deadlines and submission status of these courses (docs/rfc-moodle-deadlines.md §6). */
   deadlines(site: string, remoteCourseIds: number[], fresh: boolean): Promise<MoodleDeadlines>;
+  /** The student's course totals, read live and never kept (docs/rfc-mcp.md D12). For Claude and ChatGPT only. */
+  courseGrades(site: string): Promise<{ courseId: number; grade: string | null }[]>;
+  /** The student's own grade items in one course, read live and never kept (docs/rfc-mcp.md D12). */
+  gradeItems(site: string, remoteCourseId: number, lang: "he" | "en"): Promise<GradeItem[]>;
   download(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal): Promise<void>;
   /**
    * Start-up and every exit: remove our sign-in handler and anything it left. `closing` also
@@ -559,6 +565,23 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       const { connection, access } = await connected(site);
       const client = new MoodleClient({ site, token: connection.token, lang, fetch: fetchFor(access) });
       return withExpiry(connection, () => client.courses(connection.userId));
+    },
+
+    // Grades: no cache and no log of what they are, only how many.
+    async courseGrades(site) {
+      const { connection, access } = await connected(site);
+      const client = new MoodleClient({ site, token: connection.token, lang: "en", fetch: fetchFor(access) });
+      const answer = await withExpiry(connection, () => client.courseGrades(connection.userId));
+      log("info", `moodle grades: ${answer.grades.length} courses`);
+      return answer.grades.map((g) => ({ courseId: g.courseid, grade: g.grade }));
+    },
+
+    async gradeItems(site, remoteCourseId, lang) {
+      const { connection, access } = await connected(site);
+      const client = new MoodleClient({ site, token: connection.token, lang, fetch: fetchFor(access) });
+      const items = gradeItemsOf(await withExpiry(connection, () => client.gradeItems(remoteCourseId, connection.userId)));
+      log("info", `moodle grade items: ${items.length}`);
+      return items;
     },
 
     async contents(site, remoteCourseId, lang, fresh) {

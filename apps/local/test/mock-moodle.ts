@@ -72,7 +72,7 @@ export interface MockCourse {
   events?: MockEvent[];
 }
 
-export type MockFault = "none" | "expired" | "maintenance" | "policy" | "challenge" | "429" | "redirectAway" | "fileJsonError" | "hugeFileError" | "nofunctions" | "statusError";
+export type MockFault = "none" | "expired" | "maintenance" | "policy" | "challenge" | "429" | "redirectAway" | "fileJsonError" | "hugeFileError" | "nofunctions" | "statusError" | "noGrades";
 /** Panopto: forget the session once (the next request needs a new launch), or refuse every launch. */
 export type MockPanoptoFault = "none" | "sessionEnds" | "down";
 
@@ -199,7 +199,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         userid: 7,
         release: "4.5.16 (Build: 20261112)",
         downloadfiles: 1,
-        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents", "mod_lti_get_ltis_by_courses", "mod_lti_get_tool_launch_data", "core_calendar_get_action_events_by_timesort", "mod_assign_get_assignments", "mod_assign_get_submission_status"]).map((name) => ({ name, version: "2024100700" })),
+        functions: (mock.fault === "nofunctions" ? ["core_webservice_get_site_info"] : ["core_webservice_get_site_info", "core_enrol_get_users_courses", "core_course_get_contents", "mod_lti_get_ltis_by_courses", "mod_lti_get_tool_launch_data", "core_calendar_get_action_events_by_timesort", "mod_assign_get_assignments", "mod_assign_get_submission_status", "gradereport_overview_get_course_grades", "gradereport_user_get_grade_items"]).map((name) => ({ name, version: "2024100700" })),
       };
     if (fn === "core_enrol_get_users_courses") {
       if (params.get("userid") !== "7") return [];
@@ -269,6 +269,30 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
       return {
         lastattempt: { submission: a.status === "none" ? null : { id: 1, status: a.status, plugins: [{ type: "onlinetext", editorfields: [{ text: "my answer" }] }] }, extensionduedate: a.extension ?? null, graded: a.status === "submitted", gradingstatus: "notgraded", cansubmit: false },
         feedback: a.status === "submitted" ? { grade: { grade: "95.00" }, gradefordisplay: "95", plugins: [{ type: "comments", editorfields: [{ text: "יפה מאוד" }] }] } : undefined,
+        warnings: [],
+      };
+    }
+    if (fn?.startsWith("gradereport_") && mock.fault === "noGrades") return { exception: "webservice_access_exception", errorcode: "accessexception", message: "Access control exception" };
+    if (fn === "gradereport_overview_get_course_grades")
+      // Moodle also sends the student's rank among others: the parser must drop it.
+      return { grades: mock.courses.map((c, i) => ({ courseid: c.id, grade: i === 0 ? "87.50" : "-", rawgrade: i === 0 ? "87.50000" : null, rank: 3 })), warnings: [] };
+    if (fn === "gradereport_user_get_grade_items") {
+      const c = mock.courses.find((x) => x.id === Number(params.get("courseid")));
+      if (!c || params.get("userid") !== "7") return { exception: "moodle_exception", errorcode: "nopermissions", message: "no" };
+      const item = (o: Record<string, unknown>) => ({ gradeformatted: "-", rangeformatted: "0–100", percentageformatted: "-", lettergradeformatted: "-", weightformatted: "-", feedback: "", gradeishidden: false, rank: 2, numusers: 40, averageformatted: "71.00", ...o });
+      return {
+        usergrades: [
+          {
+            courseid: c.id,
+            userid: 7,
+            gradeitems: [
+              item({ id: 1, itemname: "תרגיל 1", itemtype: "mod", itemmodule: "assign", cmid: 11, gradeformatted: "95.00", percentageformatted: "95.00 %", weightformatted: "20.00 %", feedback: "<p>יפה מאוד</p><p>שימו לב לסעיף 3</p>", gradedategraded: 1_780_000_000 }),
+              item({ id: 2, itemname: "בוחן אמצע", itemtype: "mod", itemmodule: "quiz", cmid: 12, gradeishidden: true, gradeformatted: "60.00" }),
+              item({ id: 3, itemname: "תרגיל 2", itemtype: "mod", itemmodule: "assign", cmid: 13 }),
+              item({ id: 4, itemname: null, itemtype: "course", gradeformatted: "87.50", percentageformatted: "87.50 %" }),
+            ],
+          },
+        ],
         warnings: [],
       };
     }

@@ -110,8 +110,8 @@ export function Onboarding({ onDone, aiOnly, onBack }: { onDone: (root: DataRoot
                   <span className="block text-[14px] font-medium text-ink">{t("לחבר את Moodle ו-Piazza ל-Claude או ל-ChatGPT", "Connect Moodle and Piazza to Claude or ChatGPT")}</span>
                   <span className="mt-1 block text-[12.5px] leading-relaxed text-muted">
                     {t(
-                      "האפליקציה שלכם במחשב קוראת את הקורסים, הקבצים, תמלולי ההרצאות והמטלות, מסודרים לפי קורס. בלי מודל AI ובלי העלאת קבצים.",
-                      "Your desktop app reads your courses, files, lecture transcripts and deadlines, organized by course. No AI model and no uploads.",
+                      "האפליקציה שלכם במחשב קוראת את הקורסים, הקבצים, תמלולי ההרצאות, המטלות והציונים, מסודרים לפי קורס. בלי מודל AI ובלי העלאת קבצים.",
+                      "Your desktop app reads your courses, files, lecture transcripts, deadlines and grades, organized by course. No AI model and no uploads.",
                     )}
                   </span>
                 </span>

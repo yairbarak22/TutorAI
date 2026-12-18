@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AssignmentsAnswer, type RemoteAssignment, SubmissionStatus, TimelineAnswer } from "./deadlines.ts";
+import { CourseGradesAnswer, GradeItemsAnswer } from "./grades.ts";
 import { LaunchData, LtiList } from "./panopto.ts";
 import { type MoodleErrorKind, RawContents, RawCourse, type RemoteCourse, SiteInfo } from "./schemas.ts";
 
@@ -152,6 +153,16 @@ export class MoodleClient {
   /** Whether the student handed this assignment in, and any extension. Nothing else is read. */
   submissionStatus(assignId: number): Promise<SubmissionStatus> {
     return this.call("mod_assign_get_submission_status", { assignid: assignId }, SubmissionStatus);
+  }
+
+  /** The student's course total in each of their courses (docs/rfc-mcp.md D12). */
+  courseGrades(userId: number): Promise<CourseGradesAnswer> {
+    return this.call("gradereport_overview_get_course_grades", { userid: userId }, CourseGradesAnswer);
+  }
+
+  /** The student's own grade items in one course. `userid` is required: without it Moodle asks for every student's. */
+  gradeItems(courseId: number, userId: number): Promise<GradeItemsAnswer> {
+    return this.call("gradereport_user_get_grade_items", { courseid: courseId, userid: userId }, GradeItemsAnswer);
   }
 }
 
