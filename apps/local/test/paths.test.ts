@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { launchers, windowsDesktop } from "../src/paths.ts";
+import { excludeFromBackup, launchers, windowsDesktop } from "../src/paths.ts";
 
 describe("windowsDesktop", () => {
   const home = join("C:", "Users", "x");
@@ -33,5 +33,24 @@ describe.runIf(process.platform === "win32")("launchers on Windows", () => {
 
   it("finds this computer's real Desktop", () => {
     expect(windowsDesktop()).toMatch(/\S/);
+  });
+});
+
+describe("excludeFromBackup", () => {
+  it("asks tmutil to exclude the folder from Time Machine on macOS", async () => {
+    const calls: string[][] = [];
+    const ok = await excludeFromBackup("/Users/x/.tutorai", "darwin", (file, args, done) => {
+      calls.push([file, ...args]);
+      done(null);
+    });
+    expect(ok).toBe(true);
+    expect(calls).toEqual([["/usr/bin/tmutil", "addexclusion", "/Users/x/.tutorai"]]);
+  });
+
+  it("ignores a failure and does nothing on other systems", async () => {
+    expect(await excludeFromBackup("/x", "darwin", (_f, _a, done) => done(new Error("no tmutil")))).toBe(false);
+    let ran = false;
+    expect(await excludeFromBackup("/x", "win32", () => (ran = true))).toBe(false);
+    expect(ran).toBe(false);
   });
 });

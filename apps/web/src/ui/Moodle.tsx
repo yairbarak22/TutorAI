@@ -683,7 +683,7 @@ export function MoodleSettingsRows() {
               <span dir="ltr">{c.host}</span>.{" "}
               {c.site.startsWith("https://") && (
                 <a className="underline" href={`${c.site}/user/managetoken.php`} target="_blank" rel="noopener noreferrer">
-                  {t("ביטול החיבור גם ב-Moodle (מפתחות אבטחה)", "Cancel it in Moodle too (Security keys)")}
+                  {t("ביטול החיבור גם ב-Moodle (מפתחות אבטחה; מנתק גם את האפליקציה בטלפון)", "Cancel it in Moodle too (Security keys; also signs out the phone app)")}
                 </a>
               )}
             </>

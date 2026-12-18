@@ -22,7 +22,7 @@ The whole path, in plain words:
 4. **Check it** with `npm test`, and look at it in the app.
 5. **Open a pull request (PR):** a request to add your change. Write `Closes #<issue>` and explain the change in your own words.
 6. **Review:** the maintainer looks at your PR and may suggest changes. That's normal and friendly. On your first PR, the automatic checks start once the maintainer approves them to run.
-7. **Merge:** the maintainer merges it, and your change goes live on the site within minutes. 🎉
+7. **Merge:** the maintainer merges it, and your change reaches students in the next TutorAI release, which installed copies pick up by themselves. 🎉
 
 Can't continue? Comment **`/unclaim`**. An issue with no PR after **10 days** gets a reminder, and after **14 days** it's released so someone else can take it.
 

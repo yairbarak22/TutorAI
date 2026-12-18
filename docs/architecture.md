@@ -38,7 +38,7 @@ TutorAI is a **static web app with no backend**. Everything runs in the student'
                 ▼                                              ▼
          Anthropic (Claude)                       A local model (Ollama / LM Studio)
 
-   The site itself: static files on GitHub Pages.
+   The website (GitHub Pages) is only an info and download page. The app is served by TutorAI Local on the student's computer, and by `npm run dev` for development.
 ```
 
 ## Technology
@@ -56,7 +56,7 @@ TutorAI is a **static web app with no backend**. Everything runs in the student'
 | Mastery | Bayesian Knowledge Tracing per concept | |
 | Math verification | Pyodide + SymPy in a Web Worker, loaded on first use | Real symbolic math in the browser |
 | Visualization | Mermaid, KaTeX, and HTML/JS widgets in a sandboxed iframe with the bundled Viz Kit (three.js 3D, 2D plots, controls) | |
-| Hosting | GitHub Pages | Free, static, instant updates |
+| Hosting | Embedded in TutorAI Local; GitHub Pages hosts only the info and download page | No hosted copy of the app, so no API key sits on a shared web origin |
 
 ## Where the data lives
 

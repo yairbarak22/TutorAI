@@ -1,6 +1,6 @@
 # TutorAI
 
-[![Open the app](https://img.shields.io/badge/Open%20the%20app-yairbarak22.github.io-4F46E5?labelColor=black&style=for-the-badge)](https://yairbarak22.github.io/TutorAI/)
+[![Install TutorAI](https://img.shields.io/badge/Install%20TutorAI-yairbarak22.github.io-4F46E5?labelColor=black&style=for-the-badge)](https://yairbarak22.github.io/TutorAI/)
 [![CI](https://img.shields.io/github/actions/workflow/status/yairbarak22/TutorAI/ci.yml?branch=main&label=CI&labelColor=black&style=for-the-badge)](https://github.com/yairbarak22/TutorAI/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache%202.0-4F46E5?labelColor=black&style=for-the-badge)](LICENSE)
 [![Star on GitHub](https://img.shields.io/github/stars/yairbarak22/TutorAI?label=%E2%AD%90%20Star&labelColor=black&color=4F46E5&style=for-the-badge)](https://github.com/yairbarak22/TutorAI)
@@ -32,11 +32,11 @@ You can add the study app later from the same page.
 
 ![Topics by lecture: one card per lecture with what it covered, its key concepts colored by mastery, and its slides, tutorial and recording](docs/screenshots/weeks.png)
 
-Upload a course's slides, tutorials and lecture recordings and it explains what each lecture covered, tracks what you already know, and gives you tools that help you learn instead of handing you answers. It runs in your browser with nothing to install and no server, and your materials stay on your computer. If you already pay for Claude or ChatGPT, a one-line install lets you use that plan instead of an API key.
+Upload a course's slides, tutorials and lecture recordings and it explains what each lecture covered, tracks what you already know, and gives you tools that help you learn instead of handing you answers. It installs with one line and runs on your computer, in your own browser, with no server, and your materials stay on your computer. If you already pay for Claude or ChatGPT, you can use that plan instead of an API key.
 
 Use it with Claude, with a free open-source model running on your own machine, or both.
 
-**[Open the app →](https://yairbarak22.github.io/TutorAI/)**
+**[Install TutorAI →](https://yairbarak22.github.io/TutorAI/)**
 
 ### Set it up with Claude in one line
 
@@ -149,20 +149,17 @@ A general chatbot is a capable tutor with no memory of you. TutorAI is the syste
 
 The easiest way is the [one-line setup with Claude](#set-it-up-with-claude-in-one-line). To do it yourself:
 
-1. Open **[the app](https://yairbarak22.github.io/TutorAI/)**. Chrome or Edge is recommended.
-2. Choose where your data lives: a folder on your computer (Chrome and Edge), or browser storage.
-3. Choose a model:
-   - **Your Claude or ChatGPT plan:** install TutorAI on your computer with one line ([below](#use-your-claude-or-chatgpt-plan-instead-of-an-api-key)) and connect the plan you already pay for.
+1. **[Install TutorAI](#install-tutorai-on-your-computer)** with one line. It opens in your browser, and your data is saved in `Documents/TutorAI`.
+2. Choose a model:
+   - **Your Claude or ChatGPT plan:** connect the plan you already pay for ([how](#use-your-claude-or-chatgpt-plan-instead-of-an-api-key)).
    - **Claude API key:** paste an API key from [console.anthropic.com](https://console.anthropic.com/settings/keys). It is stored only in your browser.
    - **Local model (free):** run Ollama or LM Studio on your computer and press **Connect the model on this computer**. Settings also has a ready prompt you can paste into Claude Code to do the whole setup for you.
    - **Demo mode:** no key needed. Answers are prerecorded, on a sample course.
-4. Create a course and drag in your files, or, in TutorAI installed on your computer, import it from Moodle with its Panopto lecture transcripts ([how](docs/moodle.md)).
-
-You can install the site as an app from the browser menu.
+3. Create a course and drag in your files, or import it from Moodle with its Panopto lecture transcripts ([how](docs/moodle.md)).
 
 ### Install TutorAI on your computer
 
-TutorAI on your computer connects Moodle and Piazza to Claude or ChatGPT, and lets the study app use the Claude or ChatGPT plan you already pay for. Install it with one line.
+TutorAI runs on your computer: the website only has the install line. Besides the study app, it connects Moodle and Piazza to Claude or ChatGPT, and lets you use the Claude or ChatGPT plan you already pay for. Install it with one line.
 
 macOS or Linux, in Terminal:
 
@@ -193,7 +190,7 @@ In TutorAI on your computer ([install](#install-tutorai-on-your-computer)), choo
 ## Privacy
 
 - There is no TutorAI server and no telemetry.
-- Course files, your progress, and the database (`tutorai.db`) stay on your device. In Chrome and Edge they are regular files in the folder you chose, so you can see them, back them up, or keep them in Google Drive.
+- Course files, your progress, and the database (`tutorai.db`) stay on your device. They are regular files in `Documents/TutorAI` (or the folder you chose), so you can see them, back them up, or keep them in Google Drive.
 - Model calls go straight from your browser to the model you chose, with your own key. You can keep the key only until you close the tab, and the page's security policy blocks the app's requests to any address other than Anthropic and your local model.
 - Code written by the model runs in a sandboxed iframe that has no network access and can't read your data.
 - Course materials belong to their lecturers. The app never shares them between students.

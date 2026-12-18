@@ -14,7 +14,7 @@ import { log } from "./log.ts";
 import { createMoodle, type MoodleService } from "./moodle/index.ts";
 import { createPiazza, type PiazzaService } from "./piazza/index.ts";
 import { installNetPolicy } from "./net.ts";
-import { paths } from "./paths.ts";
+import { excludeFromBackup, paths } from "./paths.ts";
 import { createChatgpt } from "./providers/chatgpt/index.ts";
 import { createClaudeCode } from "./providers/claude-code/index.ts";
 import { killAllChildren } from "./providers/claude-code/run.ts";
@@ -81,6 +81,7 @@ const pidAlive = (pid: number) => {
 async function takeLock(): Promise<() => Promise<void>> {
   const file = `${paths().dir}/serve.lock`;
   await import("node:fs/promises").then((f) => f.mkdir(paths().dir, { recursive: true, mode: 0o700 }));
+  void excludeFromBackup(paths().dir);
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const h = await openFile(file, "wx", 0o600);

@@ -37,7 +37,7 @@ try {
     Get-TutorAIFile "$Base/$Asset" (Join-Path $Tmp 'tutorai.exe')
   } catch {
     if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) {
-      throw "no TutorAI release for $Asset was found yet. Use the browser version for now: https://yairbarak22.github.io/TutorAI/"
+      throw "no TutorAI release for $Asset was found yet. Please try again later, or report it at https://github.com/yairbarak22/TutorAI/issues"
     }
     throw
   }
