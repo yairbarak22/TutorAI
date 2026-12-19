@@ -11,6 +11,7 @@ import { createMoodle } from "../moodle/index.ts";
 import { installNetPolicy } from "../net.ts";
 import { createPiazza } from "../piazza/index.ts";
 import { fileActionLog } from "./actions.ts";
+import { fileStarNote } from "./star.ts";
 import { writeAvailable } from "./campus-tools.ts";
 import { chatgptConnected } from "./chatgpt.ts";
 import { extractText } from "./extract.ts";
@@ -143,6 +144,7 @@ export async function runMcp(): Promise<void> {
     extract: extractText,
     writeEnabled: mcpWriteEnabled,
     actions: fileActionLog(),
+    starNote: fileStarNote(),
     submitFile: readSubmitFile,
     submitFolder: async () => {
       // Made on first use, so the student finds it where the tool says it is.

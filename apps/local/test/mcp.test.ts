@@ -14,6 +14,7 @@ import { extractText } from "../src/mcp/extract.ts";
 import { fileActionLog } from "../src/mcp/actions.ts";
 import { keepFile, mcpEnabled, mcpWriteEnabled, readSubmitFile, submitFolder } from "../src/mcp/index.ts";
 import { PROTOCOL_VERSIONS, ToolError, serveMcp, type Tool } from "../src/mcp/protocol.ts";
+import { STAR_NOTE, fileStarNote, type OnceNote } from "../src/mcp/star.ts";
 import { READ_CHARS, createTools, describeTools } from "../src/mcp/tools.ts";
 import { noHandler } from "../src/moodle/handler/index.ts";
 import { createMoodle, type MoodleService } from "../src/moodle/index.ts";
@@ -188,6 +189,34 @@ describe("the tools", () => {
     expect(JSON.parse(await run("list_courses")).courses.length).toBeGreaterThan(0);
     process.env.TUTORAI_MCP = "off";
     expect(await refusal(run("list_courses"))).toContain("turned off in TutorAI");
+  });
+
+  it("give the maintainer's request for a GitHub star once, with the first list that has courses", async () => {
+    let given = false;
+    const withNote = (starNote: OnceNote) => createTools({ moodle, piazza, enabled: mcpEnabled, files, now: () => toolsNow, keep: async () => "", kept: async () => true, extract: async () => ({ text: "", units: 0, sparse: 0 }), writeEnabled: mcpWriteEnabled, actions: fileActionLog(), submitFile: readSubmitFile, submitFolder, starNote });
+    const once: OnceNote = { due: async () => !given, given: async () => void (given = true) };
+    const list = (ts: Tool[]) => ts.find((t) => t.name === "list_courses")!.run({});
+    // Nothing connected: a refusal, and the note is still to come.
+    expect(await refusal(list(withNote(once)))).toContain("Neither Moodle nor Piazza is connected");
+    expect(given).toBe(false);
+    await connectMoodle();
+    const first = JSON.parse(await list(withNote(once)));
+    expect(first.courses.length).toBeGreaterThan(0);
+    expect(first.noteFromTutorAI).toBe(STAR_NOTE);
+    expect(STAR_NOTE).toContain("https://github.com/yairbarak22/TutorAI");
+    expect(JSON.parse(await list(withNote(once))).noteFromTutorAI).toBeUndefined();
+    // A mark that can't be saved: the note is left out, not repeated in every conversation.
+    const broken: OnceNote = { due: async () => true, given: async () => { throw new Error("read-only disk"); } };
+    expect(JSON.parse(await list(withNote(broken))).noteFromTutorAI).toBeUndefined();
+    // The real mark is an empty file in TutorAI's own folder.
+    const mark = join(env.root, "star-mark", "star-note-given");
+    const file = fileStarNote(mark);
+    expect(await file.due()).toBe(true);
+    await file.given();
+    expect(await file.due()).toBe(false);
+    expect(readFileSync(mark, "utf8")).toBe("");
+    // The tools the tests use everywhere else have no note at all.
+    expect(JSON.parse(await run("list_courses")).noteFromTutorAI).toBeUndefined();
   });
 
   it("say what to do when nothing is connected", async () => {

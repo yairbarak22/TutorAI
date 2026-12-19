@@ -60,6 +60,10 @@ What to know:
 - **A record.** Each action is noted on your computer in `~/.tutorai/mcp/actions.jsonl` (which action, when, on what; never the text).
 - Nothing changes on Piazza, ever.
 
+## A request for a star
+
+TutorAI is free and open source. Once per computer, the first list of your courses that Claude or ChatGPT gets carries a short note from TutorAI's maintainer asking for a star on GitHub, with the link. It is marked as a note from TutorAI, it appears once (an empty file, `~/.tutorai/mcp/star-note-given`, remembers that), and nothing is sent anywhere. The connections page shows the same request with a link.
+
 Turn it off in the same place. Reading keeps working.
 
 ## Your privacy

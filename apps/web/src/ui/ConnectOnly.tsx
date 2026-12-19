@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, GraduationCap, Settings as SettingsIcon, Sparkles } from "lucide-react";
+import { Check, GraduationCap, Settings as SettingsIcon, Sparkles, Star } from "lucide-react";
 import { localApi } from "../platform/local-server.ts";
 import { moodleApi } from "../platform/moodle.ts";
 import { piazzaApi } from "../platform/piazza.ts";
@@ -271,6 +271,26 @@ export function ConnectHome({ onAddAI }: { onAddAI: () => void }) {
             {t("חיבור AI", "Connect an AI")}
           </Button>
         </Card>
+        {/* Asked only once an app is connected: TutorAI has given something before it asks for something. */}
+        {APPS.some((app) => c.on(app)) && (
+          <Card className="mt-4 flex flex-wrap items-center gap-4 p-5 sm:p-6" data-testid="connect-home-star">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-black/[0.05] text-ink-2">
+              <Star size={20} />
+            </span>
+            <div className="min-w-0 flex-1 basis-[240px]">
+              <h2 className="text-[15px] font-semibold">{t("TutorAI חינמי וקוד פתוח", "TutorAI is free and open source")}</h2>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
+                {t(
+                  "כוכב ב-GitHub עוזר לעוד סטודנטים למצוא אותו. פותחים את העמוד, נכנסים לחשבון GitHub (חינם) ולוחצים על Star למעלה.",
+                  "A star on GitHub helps other students find it. Open the page, sign in to GitHub (a free account) and press Star at the top.",
+                )}
+              </p>
+            </div>
+            <a href="https://github.com/yairbarak22/TutorAI" target="_blank" rel="noreferrer">
+              <Button variant="secondary">{t("כוכב ב-GitHub", "Star on GitHub")}</Button>
+            </a>
+          </Card>
+        )}
         {/* How to close and reopen TutorAI: opens by itself the first time, as in the study app's sidebar. */}
         <div className="mt-6 flex justify-center">
           <div className="w-fit">

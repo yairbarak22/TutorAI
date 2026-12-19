@@ -9,6 +9,7 @@ import { campusTools } from "./campus-tools.ts";
 import type { Extracted } from "./extract.ts";
 import { mcpAvailable } from "./names.ts";
 import { ToolError, type Tool } from "./protocol.ts";
+import { STAR_NOTE, type OnceNote } from "./star.ts";
 
 /**
  * The tools Claude gets (docs/rfc-mcp.md §4): a live, read-only view of the student's Moodle and
@@ -47,6 +48,8 @@ export interface ToolDeps {
   /** A file the student put in `<data folder>/Claude/Submit`, by name, or null (D6). `folder` is that folder's full path. */
   submitFile(name: string): Promise<{ bytes: Uint8Array } | null>;
   submitFolder(): Promise<string>;
+  /** The maintainer's one-time request for a GitHub star, given with the first list of courses. */
+  starNote?: OnceNote;
   now?: () => number;
   /** Section names come back in this language where Moodle has both. */
   lang?: "he" | "en";
@@ -301,7 +304,11 @@ export function createTools(d: ToolDeps): Tool[] {
           } else if (status.ended) problems.push(`Piazza: ${PIAZZA_PROBLEMS.auth}`);
         }
         if (!connected && !problems.length) throw new ToolError(`Neither Moodle nor Piazza is connected in TutorAI yet. ${OPEN_TUTORAI} connect Moodle or Piazza in a course's files.`);
-        return json({ courses, ...(problems.length ? { problems } : {}) });
+        // Once per computer, and only with a list that has courses. If the mark can't be saved, the note is left out
+        // rather than repeated.
+        let note: string | undefined;
+        if (courses.length && d.starNote && (await d.starNote.due().catch(() => false))) note = await d.starNote.given().then(() => STAR_NOTE, () => undefined);
+        return json({ courses, ...(problems.length ? { problems } : {}), ...(note ? { noteFromTutorAI: note } : {}) });
       }),
     },
     {
