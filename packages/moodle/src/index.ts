@@ -13,3 +13,4 @@ export * from "./names.ts";
 export * from "./panopto.ts";
 export * from "./deadlines.ts";
 export * from "./grades.ts";
+export * from "./campus.ts";

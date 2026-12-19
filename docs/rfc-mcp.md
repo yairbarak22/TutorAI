@@ -84,7 +84,7 @@ picked by key from what Moodle or Piazza listed, never by address).
   no tool writes, deletes, sends or opens anything.
 - **stdout carries the protocol only.** `console.log` is pointed at stderr before anything else
   loads (M4); the log file rules (`log.ts`) are unchanged.
-- **Read-only towards Moodle and Piazza**, as today.
+- **Read-only towards Moodle and Piazza**, as today. (Later: [rfc-mcp-write.md](rfc-mcp-write.md) adds more read tools and, behind a second switch, nine actions in Moodle.)
 
 ## 6. Out of scope
 

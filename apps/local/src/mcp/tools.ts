@@ -4,6 +4,8 @@ import type { MoodleConnection, MoodleDownloadEvent, PiazzaDownloadEvent } from 
 import type { DataFolder } from "../fs/folder.ts";
 import type { MoodleService } from "../moodle/index.ts";
 import type { PiazzaService } from "../piazza/index.ts";
+import type { ActionLog } from "./actions.ts";
+import { campusTools } from "./campus-tools.ts";
 import type { Extracted } from "./extract.ts";
 import { mcpAvailable } from "./names.ts";
 import { ToolError, type Tool } from "./protocol.ts";
@@ -28,7 +30,7 @@ const PAST_DEADLINES_S = 14 * 86400;
 const CACHE_CHARS = 20_000_000;
 
 export interface ToolDeps {
-  moodle: Pick<MoodleService, "enabled" | "status" | "courses" | "contents" | "recordings" | "deadlines" | "courseGrades" | "gradeItems" | "download">;
+  moodle: Pick<MoodleService, "enabled" | "status" | "courses" | "contents" | "recordings" | "deadlines" | "courseGrades" | "gradeItems" | "download" | "campus">;
   piazza: Pick<PiazzaService, "enabled" | "status" | "courses" | "contents" | "download">;
   /** The student's switch (D8). */
   enabled(): Promise<boolean>;
@@ -39,12 +41,18 @@ export interface ToolDeps {
   /** True while a kept file is still where `keep` put it. */
   kept(fullPath: string): Promise<boolean>;
   extract(name: string, bytes: Uint8Array): Promise<Extracted>;
+  /** The student's second switch: may Claude or ChatGPT change things in Moodle (docs/rfc-mcp-write.md D1). */
+  writeEnabled(): Promise<boolean>;
+  actions: ActionLog;
+  /** A file the student put in `<data folder>/Claude/Submit`, by name, or null (D6). `folder` is that folder's full path. */
+  submitFile(name: string): Promise<{ bytes: Uint8Array } | null>;
+  submitFolder(): Promise<string>;
   now?: () => number;
   /** Section names come back in this language where Moodle has both. */
   lang?: "he" | "en";
 }
 
-const OPEN_TUTORAI = "Ask the student to open TutorAI and";
+export const OPEN_TUTORAI = "Ask the student to open TutorAI and";
 
 const MOODLE_PROBLEMS: Record<MoodleErrorKind, string> = {
   auth: `The Moodle sign-in has ended. ${OPEN_TUTORAI} connect Moodle again.`,
@@ -83,13 +91,13 @@ function problem(e: unknown): ToolError {
   throw e;
 }
 
-type CourseRef = { source: "moodle"; site: string; remoteCourseId: number } | { source: "piazza"; network: string };
+export type CourseRef = { source: "moodle"; site: string; remoteCourseId: number } | { source: "piazza"; network: string };
 
-const siteLabel = (site: string) => site.replace(/^https?:\/\//, "");
-const moodleCourseId = (site: string, id: number) => `moodle:${id}@${siteLabel(site)}`;
-const iso = (seconds: number | null | undefined) => (seconds ? new Date(seconds * 1000).toISOString() : null);
-const json = (value: unknown) => JSON.stringify(value, null, 1);
-const text = (v: unknown, max: number): string => {
+export const siteLabel = (site: string) => site.replace(/^https?:\/\//, "");
+export const moodleCourseId = (site: string, id: number) => `moodle:${id}@${siteLabel(site)}`;
+export const iso = (seconds: number | null | undefined) => (seconds ? new Date(seconds * 1000).toISOString() : null);
+export const json = (value: unknown) => JSON.stringify(value, null, 1);
+export const text = (v: unknown, max: number): string => {
   if (typeof v !== "string" || !v || v.length > max) throw new ToolError("A required argument is missing or not valid. Use the ids exactly as list_courses and list_files return them.");
   return v;
 };
@@ -495,5 +503,6 @@ export function createTools(d: ToolDeps): Tool[] {
         return json({ checkedAt: new Date((d.now ?? Date.now)()).toISOString(), courses, note: "For the grades of each assignment and exam, call list_grades with a course." });
       }),
     },
+    ...campusTools({ d, lang, nowSeconds, course, connections, moodleCourses, courseName, current, guarded }),
   ];
 }

@@ -25,9 +25,9 @@ export function bundleManifest(version: string, tools: Pick<Tool, "name" | "desc
     name: MCP_NAME,
     display_name: MCP_TITLE,
     version,
-    description: "Read your own university Moodle and Piazza from Claude: courses, files, lecture transcripts and deadlines. Read-only.",
+    description: "Read your own university Moodle and Piazza from Claude: courses, files, lecture transcripts, deadlines, grades, forums and more. Read-only until you turn on actions in TutorAI.",
     long_description:
-      "Uses the Moodle and Piazza connections you already made in TutorAI on this computer. Claude can list your courses, files, lecture recordings and deadlines, and read the text of a file or a transcript. It cannot change anything on Moodle or Piazza. What Claude reads is sent to Anthropic under your Claude account, like anything else in a conversation. Turn the connection off at any time in TutorAI's Settings.",
+      "Uses the Moodle and Piazza connections you already made in TutorAI on this computer. Claude can list your courses, files, lecture recordings and deadlines, and read the text of a file or a transcript. It cannot change anything on Piazza. On Moodle it changes something (a calendar event, a group choice, a message to course staff, a forum post, a file handed in) only after you turn on Actions in Moodle in TutorAI's Settings, and Claude asks you before each one. What Claude reads is sent to Anthropic under your Claude account, like anything else in a conversation. Turn the connection off at any time in TutorAI's Settings.",
     author: { name: "TutorAI", url: "https://github.com/yairbarak22/TutorAI" },
     homepage: "https://yairbarak22.github.io/TutorAI/",
     license: "Apache-2.0",

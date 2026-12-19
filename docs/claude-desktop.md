@@ -36,9 +36,31 @@ TutorAI doesn't need to be open: the app starts the connection by itself when it
 - It can **read your grades** in Moodle when you ask about them: each course's total, or the grades and lecturer's feedback for each assignment and exam in one course. TutorAI reads them from Moodle at that moment and keeps no copy. Grades the lecturer hid, and anything about other students (rank, class average), are not included. If your university doesn't let apps read grades, Claude will say so.
 - It can **get a file** (PDF, PowerPoint, Word, text) or a lecture transcript. TutorAI downloads the file as it is into your TutorAI folder, under **Claude**, in a folder named after the course, and Claude opens it from there and reads it whole, with figures and formulas. Videos are not downloaded.
 - Where Claude can't open files from your computer (a plain chat without file access), it can ask TutorAI for the file's **text** instead. Scanned pages and slides that are pictures have no text.
-- It **cannot change anything** on Moodle or Piazza: nothing is submitted, posted or deleted.
+- In Moodle it can also **read more**: what an assignment asks for (with the files the lecturer attached), what you handed in and the grader's feedback; the course forums and the lecturer's announcements; your notifications and private messages; a quiz you already finished, question by question, where the lecturer lets students review it; the text pages and links on the course page; Moodle's own search; your calendar; the names of a course's lecturers and teaching assistants (never other students); and group-choice activities.
+- It **cannot change anything** on Moodle or Piazza unless you turn on **Actions in Moodle** (below): nothing is submitted, posted or deleted.
 - It does not get your Moodle sign-in or your Piazza session. Those stay in TutorAI on your computer.
 - It does not read what TutorAI itself prepared (your summaries, flashcards, mistakes, chats). Claude gets the source material only.
+
+## Actions in Moodle (off until you turn it on)
+
+In TutorAI: **Settings → Data → Actions in Moodle → Turn on**. Then Claude can also:
+
+- add a personal event to your Moodle calendar, and delete one of yours;
+- choose a group for you in a group-choice activity;
+- send a private message to a lecturer or teaching assistant of one of your courses (not to other students);
+- start a discussion or reply in a course forum, and delete a post of yours while Moodle still allows it;
+- hand in a file to an assignment, and remove what you handed in.
+
+What to know:
+
+- **Claude asks you before each action.** Read what it is about to send before you approve: a message or a post goes out under your name, and a message cannot be unsent.
+- **Handing in a file.** Put the file in your TutorAI folder under **Claude → Submit** (Claude can save it there if it can write files). Only a file in that folder can be handed in. On most assignments this is the submission itself; a new file replaces the one you handed in before. Team assignments are not supported. The work has to be yours.
+- **It never starts or answers a quiz.**
+- **Limits.** At most 10 messages and posts, and 30 actions, an hour.
+- **A record.** Each action is noted on your computer in `~/.tutorai/mcp/actions.jsonl` (which action, when, on what; never the text).
+- Nothing changes on Piazza, ever.
+
+Turn it off in the same place. Reading keeps working.
 
 ## Your privacy
 
@@ -63,4 +85,4 @@ What Claude reads through this connection, your grades included when you ask abo
 
 The same connection works in any app that supports local MCP servers. The command is `tutorai mcp` (for Claude Code: `claude mcp add tutorai -- tutorai mcp`; the Codex command line reads the same settings file as the ChatGPT app). It answers only while the switch in TutorAI's Settings is on.
 
-The design is in [rfc-mcp.md](rfc-mcp.md).
+The design is in [rfc-mcp.md](rfc-mcp.md) and [rfc-mcp-write.md](rfc-mcp-write.md).

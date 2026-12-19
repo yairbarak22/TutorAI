@@ -136,7 +136,7 @@ test("Home: the card walks through the steps and connects Claude Desktop and Cha
   await page.getByRole("radio", { name: /רק לנסות/ }).click();
   await page.getByRole("button", { name: "כניסה במצב הדגמה" }).click();
   await dismissTip(page);
-  const settings = () => JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { mcpEnabled?: boolean };
+  const settings = () => JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { mcpEnabled?: boolean; mcpWrite?: boolean };
   const bundle = join(state().config, "mcp", "TutorAI.mcpb");
   const codex = join(dirname(state().config), "codex", "config.toml");
   // The same server serves every browser project: start without an install file from an earlier run,
@@ -183,6 +183,16 @@ test("Home: the card walks through the steps and connects Claude Desktop and Cha
   const chatgpt = page.getByTestId("chatgpt-desktop");
   await expect(card.getByText(/מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם/)).toBeVisible();
   await expect(chatgpt.getByText(/מה ש-ChatGPT קורא נשלח ל-OpenAI בחשבון ה-ChatGPT שלכם/)).toBeVisible();
+  // Actions in Moodle: a switch of its own, off until the student turns it on (docs/rfc-mcp-write.md D1).
+  const actions = page.getByTestId("mcp-write");
+  await expect(actions.getByText(/Claude ו-ChatGPT רק קוראים/)).toBeVisible();
+  expect(settings().mcpWrite).toBeUndefined();
+  await actions.getByRole("button", { name: "הפעלה" }).click();
+  await expect(actions.getByText("פעיל", { exact: true })).toBeVisible();
+  expect(settings().mcpWrite).toBe(true);
+  await actions.getByRole("button", { name: "כיבוי" }).click();
+  await expect(actions.getByRole("button", { name: "הפעלה" })).toBeVisible();
+  expect(settings().mcpWrite).toBe(false);
   await card.getByRole("button", { name: "התקנה מחדש ב-Claude" }).click();
   await expect(card.getByText(/Claude Desktop נפתח עם חלון התקנה|לא מצאנו את Claude Desktop/)).toBeVisible();
   await card.getByRole("button", { name: "כיבוי" }).click();
@@ -193,6 +203,8 @@ test("Home: the card walks through the steps and connects Claude Desktop and Cha
   await expect(chatgpt.getByRole("button", { name: "חיבור ל-ChatGPT" })).toBeVisible();
   expect(settings().mcpEnabled).toBe(false);
   expect(readFileSync(codex, "utf8")).toBe('model = "x"\n\n[mcp_servers.other]\ncommand = "other"\n');
+  // With both apps off there is nothing for the switch to act on: the row goes away.
+  await expect(page.getByTestId("mcp-write")).toHaveCount(0);
 });
 
 test("connect only: Moodle, Piazza and ChatGPT without an AI model, then the connections page, which stays until an AI is connected", async ({ page }) => {

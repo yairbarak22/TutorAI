@@ -21,6 +21,8 @@ export interface SiteAccess {
 const PROBE = "/lib/ajax/service-nologin.php";
 const REST = "/webservice/rest/server.php";
 const FILES = "/webservice/pluginfile.php/";
+/** Where a file the student hands in is uploaded to their own draft area (docs/rfc-mcp-write.md §6). */
+const UPLOAD = "/webservice/upload.php";
 
 export const API_PACE_MS = 300;
 export const FILE_PACE_MS = 500;
@@ -30,6 +32,8 @@ const FILE_TIMEOUT_MS = 10 * 60_000;
 const RETRY_WAITS_MS = [2000, 5000, 15_000];
 export const PROBE_MAX_BYTES = 256 * 1024;
 export const API_MAX_BYTES = 10 * 1024 * 1024;
+/** The upload endpoint answers a few lines of JSON. */
+const FILE_ERROR_MAX_BYTES = 64 * 1024;
 
 /** True when this address may be requested for this site at this level. */
 export function allowedUrl(access: SiteAccess, url: string, testMode = false): boolean {
@@ -51,6 +55,7 @@ export function allowedUrl(access: SiteAccess, url: string, testMode = false): b
   if (rest === PROBE) return true;
   if (rest === REST) return access.level !== "probe" && !u.search;
   if (rest.startsWith(FILES)) return access.level === "connected";
+  if (rest === UPLOAD) return access.level === "connected" && !u.search;
   return false;
 }
 
@@ -191,6 +196,28 @@ export class MoodleHttp {
         }
       }
       return consume(res);
+    });
+  }
+
+  /**
+   * Uploads one file to the student's own draft area (docs/rfc-mcp-write.md D6, D9): the only
+   * request that sends a file to Moodle. The token goes in the form body, never in the address.
+   * Redirects end the request.
+   */
+  upload(access: SiteAccess, token: string, file: { name: string; bytes: Uint8Array }, signal?: AbortSignal): Promise<TextAnswer> {
+    return this.queued(access, FILE_PACE_MS, async () => {
+      const form = new FormData();
+      form.set("token", token);
+      form.set("filearea", "draft");
+      form.set("itemid", "0");
+      form.set("file_1", new Blob([file.bytes as Uint8Array<ArrayBuffer>]), file.name);
+      const res = await this.send(access, `${access.site}${UPLOAD}`, { method: "POST", body: form, headers: {} }, FILE_TIMEOUT_MS, signal);
+      if (res.status >= 300 && res.status < 400) {
+        await res.body?.cancel().catch(() => {});
+        throw new MoodleError("unavailable", `http${res.status}`);
+      }
+      const text = await this.readCapped(res, FILE_ERROR_MAX_BYTES, signal);
+      return { status: res.status, contentType: res.headers.get("content-type") ?? "", text };
     });
   }
 }

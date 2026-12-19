@@ -11,7 +11,8 @@ import { DataFolder } from "../src/fs/folder.ts";
 import { buildBundle, bundleLauncher, bundleManifest } from "../src/mcp/bundle.ts";
 import { chatgptConnected, connectChatgpt, disconnectChatgpt, withTutorai, withoutTutorai } from "../src/mcp/chatgpt.ts";
 import { extractText } from "../src/mcp/extract.ts";
-import { keepFile, mcpEnabled } from "../src/mcp/index.ts";
+import { fileActionLog } from "../src/mcp/actions.ts";
+import { keepFile, mcpEnabled, mcpWriteEnabled, readSubmitFile, submitFolder } from "../src/mcp/index.ts";
 import { PROTOCOL_VERSIONS, ToolError, serveMcp, type Tool } from "../src/mcp/protocol.ts";
 import { READ_CHARS, createTools, describeTools } from "../src/mcp/tools.ts";
 import { noHandler } from "../src/moodle/handler/index.ts";
@@ -66,6 +67,14 @@ describe("the MCP protocol", () => {
     expect(list.result!.tools).toEqual([expect.objectContaining({ name: "echo", inputSchema: echo.inputSchema, annotations: expect.objectContaining({ readOnlyHint: true, destructiveHint: false }) })]);
     expect(call.result).toEqual({ content: [{ type: "text", text: "you said שלום" }], isError: false });
     expect(ping.result).toEqual({});
+  });
+
+  it("lists a tool that changes or deletes something as such, so the client asks the student first", async () => {
+    const [list] = await talk([{ ...echo, name: "change", effect: "write" }, { ...echo, name: "remove", effect: "delete" }], [rpc(1, "tools/list")]);
+    expect(list.result!.tools.map((t: { name: string; annotations: object }) => [t.name, t.annotations])).toEqual([
+      ["change", expect.objectContaining({ readOnlyHint: false, destructiveHint: false, idempotentHint: false })],
+      ["remove", expect.objectContaining({ readOnlyHint: false, destructiveHint: true, idempotentHint: false })],
+    ]);
   });
 
   it("answers nothing to notifications and survives bad input", async () => {
@@ -145,6 +154,10 @@ beforeEach(async () => {
       extracted.push({ name, bytes: bytes.length });
       return { text: fileText(name), units: 3, sparse: 0 };
     },
+    writeEnabled: mcpWriteEnabled,
+    actions: fileActionLog(),
+    submitFile: readSubmitFile,
+    submitFolder,
   });
   await saveSettings({ mcpEnabled: true });
 });
@@ -394,7 +407,11 @@ describe("the Claude Desktop bundle", () => {
     expect(Object.keys(zip.files).sort()).toEqual(["manifest.json", "server/", "server/index.js"]);
     const manifest = JSON.parse(await zip.file("manifest.json")!.async("string"));
     expect(manifest).toMatchObject({ manifest_version: "0.3", name: "tutorai", version: "1.2.3", author: { name: "TutorAI" }, server: { type: "node", entry_point: "server/index.js", mcp_config: { command: "node", args: ["${__dirname}/server/index.js"] } } });
-    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual(["list_courses", "list_files", "list_recordings", "get_file", "read_file", "list_deadlines", "list_grades"]);
+    expect(manifest.tools.map((t: { name: string }) => t.name)).toEqual([
+      ...["list_courses", "list_files", "list_recordings", "get_file", "read_file", "list_deadlines", "list_grades"],
+      ...["get_assignment", "list_discussions", "read_discussion", "list_notifications", "review_quiz", "read_course_pages", "search_moodle", "list_calendar", "list_messages", "list_course_staff", "list_group_choices"],
+      ...["add_calendar_event", "delete_calendar_event", "choose_group", "send_message", "start_discussion", "reply_in_discussion", "delete_forum_post", "submit_assignment", "remove_submission"],
+    ]);
     expect(manifest).toEqual(bundleManifest("1.2.3", describeTools()));
     const launcher = await zip.file("server/index.js")!.async("string");
     expect(launcher).toBe(bundleLauncher({ file: "/Users/someone/.local/bin/tutorai", args: [] }));
@@ -418,7 +435,7 @@ describe("the Claude Desktop bundle", () => {
     const messages = got.lines.map((l) => JSON.parse(l));
     expect(messages.map((m) => m.id)).toEqual([0, 1]);
     expect(messages[0].result.serverInfo.name).toBe("tutorai");
-    expect(messages[1].result.tools).toHaveLength(7);
+    expect(messages[1].result.tools).toHaveLength(27);
   }, 30_000);
 
   it("quotes an awkward install path safely", () => {
@@ -523,7 +540,7 @@ describe("tutorai mcp", () => {
     expect(code).toBe(0);
     const messages = out.split("\n").filter(Boolean).map((l) => JSON.parse(l));
     expect(messages.map((m) => m.id)).toEqual([1, 2, 3]);
-    expect(messages[1].result.tools).toHaveLength(7);
+    expect(messages[1].result.tools).toHaveLength(27);
     expect(messages[2].result).toMatchObject({ isError: true });
     expect(messages[2].result.content[0].text).toContain("turned off in TutorAI");
     // Its temporary folder is gone when it exits.
