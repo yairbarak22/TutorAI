@@ -141,7 +141,8 @@ test("from the sidebar, adds a Piazza course to the existing course it matches i
   await page.getByRole("navigation", { name: "ניווט ראשי" }).getByText("ייבוא קורס מ-Piazza").click();
   await signInDialog(page);
   const courses = page.getByRole("dialog", { name: "ייבוא קורסים מ-Piazza" });
-  await courses.getByText("Graph Theory (Fall 2026)").click();
+  // The checkbox itself, not the text beside it: on Linux, Firefox reports the row as covering that text.
+  await courses.getByRole("checkbox", { name: "Graph Theory (Fall 2026)" }).check();
   // The matching course is suggested; the student could pick another or a new one.
   const target = courses.getByRole("combobox", { name: "לאן להוסיף את Graph Theory (Fall 2026)" });
   await expect(target).toContainText('הקורס הקיים "Graph Theory"');
