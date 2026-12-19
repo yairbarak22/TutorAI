@@ -41,11 +41,13 @@ import {
   type TimelineAnswer,
   gradeItemsOf,
   type GradeItem,
+  assignmentFiles,
 } from "@tutorai/moodle";
 import type { MoodleContents, MoodleDeadlines, MoodleDownloadEvent, MoodleDownloadRequest, MoodleInstitutions, MoodlePasteResult, MoodlePending, MoodleRecordings, MoodleResolve, MoodleStart, MoodleStatus, RemoteCourse } from "@tutorai/local-api";
 import { loadSettings } from "../config.ts";
 import { DataFolder, PathError, TooLargeError } from "../fs/folder.ts";
 import { log } from "../log.ts";
+import { createCampus, type MoodleCampus } from "./campus.ts";
 import { createHandler, type Handler } from "./handler/index.ts";
 import { MoodleHttp, type SiteAccess } from "./http.ts";
 import { Panopto, PanoptoSessionEnded } from "./panopto.ts";
@@ -111,6 +113,8 @@ export interface MoodleService {
   courseGrades(site: string): Promise<{ courseId: number; grade: string | null }[]>;
   /** The student's own grade items in one course, read live and never kept (docs/rfc-mcp.md D12). */
   gradeItems(site: string, remoteCourseId: number, lang: "he" | "en"): Promise<GradeItem[]>;
+  /** More to read, and the nine actions, for Claude and ChatGPT only (docs/rfc-mcp-write.md). */
+  campus: MoodleCampus;
   download(req: MoodleDownloadRequest, emit: (e: MoodleDownloadEvent) => void, signal: AbortSignal): Promise<void>;
   /**
    * Start-up and every exit: remove our sign-in handler and anything it left. `closing` also
@@ -241,7 +245,18 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
   async function loadContents(site: string, remoteCourseId: number, lang: "he" | "en"): Promise<MoodleContents> {
     const { connection, access } = await connected(site);
     const client = new MoodleClient({ site, token: connection.token, lang, fetch: fetchFor(access) });
-    const flat = flattenContents(await withExpiry(connection, () => client.contents(remoteCourseId)), site);
+    const sections = await withExpiry(connection, () => client.contents(remoteCourseId));
+    const flat = flattenContents(sections, site);
+    if (sections.some((s) => s.modules.some((m) => m.modname === "assign"))) {
+      // The files lecturers attach to assignments (docs/rfc-mcp-write.md D12). The course's files still list without them.
+      try {
+        const briefs = assignmentFiles(await client.assignmentDetails([remoteCourseId]), sections, site);
+        for (const f of briefs.files) if (!flat.urls.has(f.key)) flat.files.push(f);
+        for (const [key, url] of briefs.urls) if (!flat.urls.has(key)) flat.urls.set(key, url);
+      } catch (e) {
+        if (!(e instanceof MoodleError) || e.kind === "auth") throw e;
+      }
+    }
     fileUrls.set(courseKey(site, remoteCourseId), flat.urls);
     const value: MoodleContents = { files: flat.files, other: flat.other };
     contentsCache.set(`${courseKey(site, remoteCourseId)}\n${lang}`, { at: now(), value });
@@ -566,6 +581,16 @@ export function createMoodle(opts: MoodleOptions): MoodleService {
       const client = new MoodleClient({ site, token: connection.token, lang, fetch: fetchFor(access) });
       return withExpiry(connection, () => client.courses(connection.userId));
     },
+
+    campus: createCampus(async (site, lang) => {
+      const { connection, access } = await connected(site);
+      return {
+        client: new MoodleClient({ site, token: connection.token, lang, fetch: fetchFor(access) }),
+        userId: connection.userId,
+        guard: (fn) => withExpiry(connection, fn),
+        upload: (file) => http.upload(access, connection.token, file),
+      };
+    }),
 
     // Grades: no cache and no log of what they are, only how many.
     async courseGrades(site) {

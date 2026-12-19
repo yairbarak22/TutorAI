@@ -20,7 +20,7 @@ const shown = z
 const seconds = z.number().nullable().optional().transform((v) => (v && v > 0 ? Math.floor(v) : null));
 
 /** HTML feedback as plain text, at most `max` characters. */
-const plain = (max: number) =>
+export const plain = (max: number) =>
   z
     .string()
     .nullable()

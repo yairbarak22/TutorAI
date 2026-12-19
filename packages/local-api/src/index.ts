@@ -100,6 +100,8 @@ export const Settings = z.object({
   mcpEnabled: z.boolean().optional(),
   /** Claude Desktop was connected. Unset from before ChatGPT could connect: then it follows `mcpEnabled` (D11). */
   mcpClaude: z.boolean().optional(),
+  /** The student let Claude or ChatGPT also change things in Moodle (docs/rfc-mcp-write.md D1). Off until they turn it on. */
+  mcpWrite: z.boolean().optional(),
   /**
    * The student chose "connect Moodle and Piazza to Claude or ChatGPT" in onboarding, without an AI
    * model in TutorAI: with no model set, the app opens on the connections page instead of onboarding.
@@ -121,6 +123,10 @@ export const McpStatus = z.object({
   chatgpt: z.boolean(),
   /** A best guess: is the ChatGPT app installed on this computer? */
   chatgptDesktop: z.boolean(),
+  /** Actions in Moodle are on (docs/rfc-mcp-write.md D1). Means nothing while `enabled` is false. */
+  write: z.boolean().optional().default(false),
+  /** False when TUTORAI_MCP_WRITE=off: the row is hidden. */
+  writeAvailable: z.boolean().optional().default(true),
 });
 export type McpStatus = z.infer<typeof McpStatus>;
 

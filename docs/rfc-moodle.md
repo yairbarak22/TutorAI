@@ -542,7 +542,7 @@ A new section in `SECURITY.md` ("Moodle connection"). Rules every change must ke
 - **The handler** exists only during a sign-in, never replaces another program's registration, is tied to the server that installed it, and is removed on every exit path (§6.3).
 - **Downloads** stay inside the data folder (`DataFolder`), are limited in size and checked by type; a stored file is only ever opened with an inert MIME type (`safeMimeFor`).
 - **Network.** The server contacts a Moodle host only after the student chose it, only through `moodle/http.ts`, and only on the paths of §5.4. `AGENTS.md`'s "no new external network calls" gains this one, explicitly.
-- **Read-only.** TutorAI calls only functions that read. It never submits, posts, marks or changes anything in Moodle.
+- **Read-only.** TutorAI calls only functions that read. It never submits, posts, marks or changes anything in Moodle. (Later: [rfc-mcp-write.md](rfc-mcp-write.md) lets Claude Desktop and the ChatGPT app take nine actions, behind a switch that is off by default.)
 - **Course content is data.** Names and text from Moodle are treated like uploaded material: wrapped as data in prompts, sanitized when rendered.
 - **Lecturers' materials** stay on the student's computer, as with manual upload. Nothing is shared between students.
 

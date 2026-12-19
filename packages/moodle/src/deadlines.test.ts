@@ -97,20 +97,49 @@ describe("deadlines", () => {
     expect(items[2].url).toBe(`${SITE}/mod/quiz/view.php?id=55`);
   });
 
-  it("calls only Moodle functions that read", () => {
+  it("calls only these Moodle functions, and the ones that change something are the nine of docs/rfc-mcp-write.md", () => {
     const src = readFileSync(new URL("./client.ts", import.meta.url), "utf8");
-    const called = [...src.matchAll(/this\.call\(\s*"([a-z_]+)"/g)].map((m) => m[1]).sort();
-    expect(called).toEqual([
+    const called = [...new Set([...src.matchAll(/this\.call\(\s*"([a-z_]+)"/g)].map((m) => m[1]))].sort();
+    const writes = [
+      "core_calendar_create_calendar_events",
+      "core_calendar_delete_calendar_events",
+      "core_message_send_instant_messages",
+      "mod_assign_remove_submission",
+      "mod_assign_save_submission",
+      "mod_choicegroup_submit_choicegroup_response",
+      "mod_forum_add_discussion",
+      "mod_forum_add_discussion_post",
+      "mod_forum_delete_post",
+    ];
+    expect(called.filter((fn) => !/_(get|search)_/.test(fn))).toEqual(writes);
+    expect(called.filter((fn) => !writes.includes(fn))).toEqual([
       "core_calendar_get_action_events_by_timesort",
+      "core_calendar_get_calendar_event_by_id",
+      "core_calendar_get_calendar_events",
       "core_course_get_contents",
+      "core_enrol_get_enrolled_users",
       "core_enrol_get_users_courses",
+      "core_message_get_conversation_messages",
+      "core_message_get_conversations",
+      "core_search_get_results",
       "core_webservice_get_site_info",
       "gradereport_overview_get_course_grades",
       "gradereport_user_get_grade_items",
+      "message_popup_get_popup_notifications",
       "mod_assign_get_assignments",
       "mod_assign_get_submission_status",
+      "mod_choicegroup_get_choicegroup_options",
+      "mod_forum_get_discussion_posts",
+      "mod_forum_get_forum_discussions",
+      "mod_forum_get_forums_by_courses",
       "mod_lti_get_ltis_by_courses",
       "mod_lti_get_tool_launch_data",
+      "mod_page_get_pages_by_courses",
+      "mod_quiz_get_attempt_review",
+      "mod_quiz_get_quizzes_by_courses",
+      "mod_quiz_get_user_attempts",
+      "mod_quiz_get_user_best_grade",
+      "mod_url_get_urls_by_courses",
     ]);
   });
 });

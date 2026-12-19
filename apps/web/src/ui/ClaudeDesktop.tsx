@@ -24,21 +24,21 @@ export type App = "claude" | "chatgpt";
 
 export const lead = () =>
   t(
-    "Claude או ChatGPT קוראים את הקורסים, הקבצים, תמלולי ההרצאות, המטלות והציונים שלכם, תמיד מעודכן.",
-    "Claude or ChatGPT reads your courses, files, lecture transcripts, deadlines and grades, always up to date.",
+    "Claude או ChatGPT קוראים את הקורסים, הקבצים, תמלולי ההרצאות, המטלות, הציונים, הפורומים וההודעות שלכם, תמיד מעודכן.",
+    "Claude or ChatGPT reads your courses, files, lecture transcripts, deadlines, grades, forums and messages, always up to date.",
   );
 
 export const privacy = () =>
   t(
-    "קריאה בלבד. מה שהם קוראים נשלח ל-Anthropic או ל-OpenAI בחשבון שלכם, כמו כל שיחה איתם.",
-    "Read-only. What they read is sent to Anthropic or OpenAI under your own account, like any conversation with them.",
+    "קריאה בלבד, אלא אם תפעילו פעולות ב-Moodle בהגדרות. מה שהם קוראים נשלח ל-Anthropic או ל-OpenAI בחשבון שלכם, כמו כל שיחה איתם.",
+    "Read-only unless you turn on actions in Moodle in Settings. What they read is sent to Anthropic or OpenAI under your own account, like any conversation with them.",
   );
 
-/** Each Settings row says where its own app sends what it reads. */
+/** Each Settings row says where its own app sends what it reads. Whether it may also act is the "Actions in Moodle" row. */
 const appPrivacy = (app: App) =>
   app === "claude"
-    ? t("קריאה בלבד. מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם, כמו כל שיחה איתו.", "Read-only. What Claude reads is sent to Anthropic under your Claude account, like any conversation with it.")
-    : t("קריאה בלבד. מה ש-ChatGPT קורא נשלח ל-OpenAI בחשבון ה-ChatGPT שלכם, כמו כל שיחה איתו.", "Read-only. What ChatGPT reads is sent to OpenAI under your ChatGPT account, like any conversation with it.");
+    ? t("מה ש-Claude קורא נשלח ל-Anthropic בחשבון ה-Claude שלכם, כמו כל שיחה איתו.", "What Claude reads is sent to Anthropic under your Claude account, like any conversation with it.")
+    : t("מה ש-ChatGPT קורא נשלח ל-OpenAI בחשבון ה-ChatGPT שלכם, כמו כל שיחה איתו.", "What ChatGPT reads is sent to OpenAI under your ChatGPT account, like any conversation with it.");
 
 const appName = (app: App) => (app === "claude" ? "Claude" : "ChatGPT");
 
@@ -147,6 +147,8 @@ export function useConnections() {
     on: (app: App) => !!shown?.[app],
     connect: (app: App) => void run(app === "claude" ? localApi.mcpConnect : localApi.mcpChatgptConnect, app),
     turnOff: (app: App) => void run(app === "claude" ? localApi.mcpDisconnect : localApi.mcpChatgptDisconnect, null),
+    /** The second switch: may the connected apps change things in Moodle (docs/rfc-mcp-write.md D1). */
+    setWrite: (on: boolean) => void run(() => localApi.mcpWrite(on), null),
     /** What happened after the last press, or nothing. */
     note: (only?: App) =>
       note && (!only || error || opened === only) ? (
@@ -328,7 +330,7 @@ export function ClaudeDesktopRows() {
       {row(
         "claude",
         "Claude Desktop",
-        `${t("Claude Desktop קורא את הקורסים, הקבצים, תמלולי ההרצאות, המטלות והציונים שלכם, תמיד מעודכן.", "Claude Desktop reads your courses, files, lecture transcripts, deadlines and grades, always up to date.")} ${appPrivacy("claude")}`,
+        `${t("Claude Desktop קורא את הקורסים, הקבצים, תמלולי ההרצאות, המטלות, הציונים, הפורומים וההודעות שלכם, תמיד מעודכן.", "Claude Desktop reads your courses, files, lecture transcripts, deadlines, grades, forums and messages, always up to date.")} ${appPrivacy("claude")}`,
         <Button variant="secondary" size="sm" disabled={c.busy} onClick={() => c.connect("claude")}>
           {t("התקנה מחדש ב-Claude", "Install in Claude again")}
         </Button>,
@@ -341,6 +343,26 @@ export function ClaudeDesktopRows() {
           "The same connection in the ChatGPT desktop app (Mac and Windows), in regular chats and in Codex. Not on the web or your phone.",
         )} ${appPrivacy("chatgpt")}`,
         null,
+      )}
+      {c.status.enabled && c.status.writeAvailable && (
+        <div data-testid="mcp-write">
+          <Row
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                {t("פעולות ב-Moodle", "Actions in Moodle")} {c.status.write && <Badge color="green">{t("פעיל", "On")}</Badge>}
+              </span>
+            }
+            desc={t(
+              "כבוי: Claude ו-ChatGPT רק קוראים. פעיל: הם יכולים גם להוסיף אירוע ליומן, לבחור קבוצה, לשלוח הודעה לסגל הקורס, לכתוב בפורום ולהגיש קובץ למטלה מהתיקייה Claude/Submit. לפני כל פעולה האפליקציה מבקשת את אישורכם; קראו מה נשלח לפני שאתם מאשרים.",
+              "Off: Claude and ChatGPT only read. On: they can also add a calendar event, choose a group, message course staff, post in a forum and hand in a file to an assignment from the Claude/Submit folder. The app asks for your approval before each action; read what is being sent before you approve.",
+            )}
+            action={
+              <Button variant="secondary" size="sm" disabled={c.busy} onClick={() => c.setWrite(!c.status!.write)}>
+                {c.status.write ? t("כיבוי", "Turn off") : t("הפעלה", "Turn on")}
+              </Button>
+            }
+          />
+        </div>
       )}
     </>
   );

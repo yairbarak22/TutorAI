@@ -37,6 +37,7 @@ import { log } from "../log.ts";
 import { openPath } from "../open-path.ts";
 import { claudeDesktopFound, openBundle } from "../mcp/bundle.ts";
 import { chatgptConnected, chatgptDesktopFound, connectChatgpt, disconnectChatgpt } from "../mcp/chatgpt.ts";
+import { writeAvailable } from "../mcp/campus-tools.ts";
 import { mcpAvailable } from "../mcp/names.ts";
 import { describeTools } from "../mcp/tools.ts";
 import type { Semaphore, Services } from "../providers/types.ts";
@@ -122,6 +123,8 @@ export function buildRoutes(ctx: AppContext): Route[] {
       claudeDesktop: claudeDesktopFound(),
       chatgpt: enabled && (await chatgptConnected().catch(() => false)),
       chatgptDesktop: chatgptDesktopFound(),
+      write: writeAvailable() && s.mcpWrite === true,
+      writeAvailable: writeAvailable(),
     };
   };
   const piazzaOn = async () => {
@@ -708,6 +711,19 @@ export function buildRoutes(ctx: AppContext): Route[] {
       handler: async (_q, res) => {
         await disconnectChatgpt();
         if ((await loadSettings()).mcpClaude === false) await saveSettings({ mcpEnabled: false });
+        json(res, 200, await mcpStatus());
+      },
+    },
+
+    {
+      // The second switch: may Claude and ChatGPT change things in Moodle (docs/rfc-mcp-write.md D1).
+      method: "POST",
+      path: "/api/mcp/write",
+      kind: "api",
+      handler: async (req, res) => {
+        if (!mcpAvailable() || !writeAvailable()) return json(res, 404, { error: "Not found" });
+        const body = z.object({ on: z.boolean() }).parse(await readJson(req));
+        await saveSettings({ mcpWrite: body.on });
         json(res, 200, await mcpStatus());
       },
     },

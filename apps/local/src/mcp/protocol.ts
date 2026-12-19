@@ -20,6 +20,11 @@ export interface Tool {
   description: string;
   /** JSON Schema of the arguments (an object). */
   inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
+  /**
+   * What a call does to Moodle (docs/rfc-mcp-write.md D2): nothing (the default), a change, or a
+   * deletion. The client asks the student before a tool that is not read-only.
+   */
+  effect?: "read" | "write" | "delete";
   run(args: Record<string, unknown>): Promise<string>;
 }
 
@@ -92,7 +97,7 @@ export function serveMcp(o: McpOptions): Promise<void> {
             title: t.title,
             description: t.description,
             inputSchema: t.inputSchema,
-            annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+            annotations: { title: t.title, readOnlyHint: !t.effect || t.effect === "read", destructiveHint: t.effect === "delete", idempotentHint: !t.effect || t.effect === "read", openWorldHint: true },
           })),
         });
       case "tools/call": {

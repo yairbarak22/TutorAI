@@ -101,6 +101,8 @@ const RawModule = z.object({
   id: z.number(),
   name: z.string().optional().default(""),
   modname: z.string(),
+  /** The activity's own id (a group choice's, an assignment's), where Moodle sends it. */
+  instance: z.number().nullable().optional(),
   uservisible: flag.optional().default(true),
   contents: z.array(RawContent).optional().default([]),
 });

@@ -11,6 +11,8 @@ import { createServer, type Server } from "node:http";
  * `panopto: true` launches to `/Panopto/LTI/LTI.aspx`, which sets a session cookie and redirects to the
  * course folder; `GetSessions` lists `recordings`, and `GenerateSRT.ashx` serves their captions.
  */
+import { campusRest, campusUpload, defaultCampus, type MockCampus } from "./mock-campus.ts";
+
 export interface MockFile {
   filename: string;
   filepath?: string;
@@ -24,6 +26,8 @@ export interface MockFile {
   slow?: boolean;
 }
 export interface MockModule {
+  /** The activity's own id (a group choice's instance). */
+  instance?: number;
   id: number;
   modname: string;
   name: string;
@@ -52,6 +56,17 @@ export interface MockAssignment {
   /** No submission record at all: "none". */
   status: "new" | "draft" | "submitted" | "none";
   extension?: number;
+  /** Files the lecturer attached to the assignment. */
+  attachments?: MockFile[];
+  /** The names of the files handed in. */
+  files?: string[];
+  team?: boolean;
+  /** A separate "submit" step: saving makes a draft. */
+  drafts?: boolean;
+  locked?: boolean;
+  graded?: boolean;
+  /** Saving answers a warning. */
+  refuseSave?: boolean;
 }
 /** A timeline item that isn't an assignment (a quiz closing, for example). */
 export interface MockEvent {
@@ -87,6 +102,9 @@ export interface MockMoodle {
   panoptoFault: MockPanoptoFault;
   courses: MockCourse[];
   requests: { method: string; path: string; query: string; body: string; userAgent: string }[];
+  /** Forums, messages, quizzes, the calendar and what the actions changed (docs/rfc-mcp-write.md). */
+  campus: MockCampus;
+  uploads: { filename: string; bytes: number }[];
   /** The link the launch page hands back for this passport. */
   launchLink(passport: string, opts?: { token?: string; scheme?: string }): string;
   close(): Promise<void>;
@@ -164,6 +182,8 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
     panoptoFault: "none",
     courses: courses(),
     requests: [],
+    campus: defaultCampus(),
+    uploads: [],
     launchLink(passport, o = {}) {
       const payload = Buffer.from(`${md5(mock.base + passport)}:::${o.token ?? mock.token}`).toString("base64");
       return `${o.scheme ?? "moodlemobile"}://token=${payload}`;
@@ -216,6 +236,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
           id: m.id,
           name: m.name,
           modname: m.modname,
+          ...(m.instance ? { instance: m.instance } : {}),
           uservisible: m.uservisible ?? true,
           contents: (m.files ?? []).map((f) => ({ type: "file", filename: f.filename, filepath: f.filepath ?? "/", filesize: f.endless ? 70 * 1024 * 1024 : f.body.length, fileurl: fileUrl(course.id, m, f), timemodified: f.modified ?? 1, mimetype: "application/pdf" })),
         })),
@@ -258,7 +279,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
       return {
         courses: mock.courses
           .filter((c) => ids.includes(c.id))
-          .map((c) => ({ id: c.id, fullname: c.fullname, assignments: (c.assignments ?? []).map((a) => ({ id: a.id, cmid: a.cmid, course: c.id, name: a.name, duedate: a.due, cutoffdate: a.cutoff ?? 0, allowsubmissionsfromdate: a.opens ?? 0, nosubmissions: 0, intro: "<p>הנחיות המטלה</p>", grade: 100, teamsubmission: 0 })) })),
+          .map((c) => ({ id: c.id, fullname: c.fullname, assignments: (c.assignments ?? []).map((a) => ({ id: a.id, cmid: a.cmid, course: c.id, name: a.name, duedate: a.due, cutoffdate: a.cutoff ?? 0, allowsubmissionsfromdate: a.opens ?? 0, nosubmissions: 0, intro: "<p>הנחיות המטלה</p>", grade: 100, teamsubmission: a.team ? 1 : 0, submissiondrafts: a.drafts ? 1 : 0, configs: [{ plugin: "file", subtype: "assignsubmission", name: "enabled", value: "1" }, { plugin: "file", subtype: "assignsubmission", name: "maxfilesubmissions", value: "1" }, { plugin: "file", subtype: "assignsubmission", name: "maxsubmissionsizebytes", value: "1000" }, { plugin: "file", subtype: "assignsubmission", name: "filetypeslist", value: ".pdf,.docx" }], introattachments: (a.attachments ?? []).map((f) => ({ filename: f.filename, filepath: "/", filesize: f.body.length, fileurl: attachmentUrl(c.id, a.cmid, f), timemodified: f.modified ?? 1, mimetype: "application/pdf" })) })) })),
         warnings: [],
       };
     }
@@ -267,8 +288,8 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
       const a = mock.courses.flatMap((c) => c.assignments ?? []).find((x) => x.id === Number(params.get("assignid")));
       if (!a) return { exception: "dml_missing_record_exception", errorcode: "invalidrecord", message: "no assignment" };
       return {
-        lastattempt: { submission: a.status === "none" ? null : { id: 1, status: a.status, plugins: [{ type: "onlinetext", editorfields: [{ text: "my answer" }] }] }, extensionduedate: a.extension ?? null, graded: a.status === "submitted", gradingstatus: "notgraded", cansubmit: false },
-        feedback: a.status === "submitted" ? { grade: { grade: "95.00" }, gradefordisplay: "95", plugins: [{ type: "comments", editorfields: [{ text: "יפה מאוד" }] }] } : undefined,
+        lastattempt: { submission: a.status === "none" ? null : { id: 1, status: a.status, timemodified: 1_795_000_500, plugins: [{ type: "onlinetext", editorfields: [{ text: a.files ? "" : "my answer" }] }, { type: "file", fileareas: [{ area: "submission_files", files: (a.files ?? []).map((filename) => ({ filename, filepath: "/", filesize: 10, fileurl: "https://mock/f" })) }] }] }, extensionduedate: a.extension ?? null, graded: a.graded ?? (a.status === "submitted" && !a.files), gradingstatus: "notgraded", cansubmit: false, canedit: !a.locked, locked: !!a.locked },
+        feedback: a.status === "submitted" && !a.files ? { grade: { grade: "95.00" }, gradefordisplay: "95", plugins: [{ type: "comments", editorfields: [{ text: "יפה מאוד" }] }] } : undefined,
         warnings: [],
       };
     }
@@ -296,6 +317,8 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         warnings: [],
       };
     }
+    const more = fn ? campusRest(mock, mock.courses, fn, params) : undefined;
+    if (more !== undefined) return more;
     return { exception: "moodle_exception", errorcode: "invalidrecord", message: `unknown function ${fn}` };
   };
 
@@ -306,7 +329,10 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
     return v ? sessions.get(v) : undefined;
   };
 
+  const attachmentUrl = (courseId: number, cmid: number, f: MockFile) => `${mock.base}/webservice/pluginfile.php/${courseId}/mod_assign/introattachment/${cmid}/${encodeURIComponent(f.filename)}?forcedownload=1`;
+
   const findFile = (path: string): MockFile | undefined => {
+    for (const c of mock.courses) for (const a of c.assignments ?? []) for (const f of a.attachments ?? []) if (new URL(attachmentUrl(c.id, a.cmid, f)).pathname === path) return f;
     for (const c of mock.courses) for (const s of c.sections) for (const m of s.modules) for (const f of m.files ?? []) if (new URL(fileUrl(c.id, m, f), mock.base).pathname === path) return f;
     return undefined;
   };
@@ -337,6 +363,8 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
           sessions.clear();
           mock.config = null;
           mock.courses = initialCourses();
+          mock.campus = defaultCampus();
+          mock.uploads = [];
         }
         if (cmd.fault) mock.fault = cmd.fault;
         if (cmd.config !== undefined) mock.config = cmd.config;
@@ -350,6 +378,7 @@ export async function startMockMoodle(port = 0, courses: () => MockCourse[] = de
         }
         return json({ ok: true });
       }
+            if (url.pathname === "/webservice/upload.php" && req.method === "POST") return json(campusUpload(mock, body));
       if (mock.fault === "429" && url.pathname !== "/lib/ajax/service-nologin.php") {
         rateLimited++;
         res.writeHead(429);

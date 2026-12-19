@@ -1,4 +1,32 @@
 import { z } from "zod";
+import {
+  AssignmentDetails,
+  AttemptReview,
+  Attempts,
+  BestGrade,
+  CalendarEvents,
+  ConversationMessages,
+  Conversations,
+  CreatedEvents,
+  Discussions,
+  Forums,
+  GroupOptions,
+  NewDiscussion,
+  NewPost,
+  Notifications,
+  OneCalendarEvent,
+  Pages,
+  Participants,
+  Posts,
+  Quizzes,
+  SearchResults,
+  SentMessages,
+  StatusAnswer,
+  SubmissionDetails,
+  Urls,
+  Warnings,
+  type AssignmentDetail,
+} from "./campus.ts";
 import { AssignmentsAnswer, type RemoteAssignment, SubmissionStatus, TimelineAnswer } from "./deadlines.ts";
 import { CourseGradesAnswer, GradeItemsAnswer } from "./grades.ts";
 import { LaunchData, LtiList } from "./panopto.ts";
@@ -163,6 +191,135 @@ export class MoodleClient {
   /** The student's own grade items in one course. `userid` is required: without it Moodle asks for every student's. */
   gradeItems(courseId: number, userId: number): Promise<GradeItemsAnswer> {
     return this.call("gradereport_user_get_grade_items", { courseid: courseId, userid: userId }, GradeItemsAnswer);
+  }
+
+  /* ---------- Claude Desktop and ChatGPT: more to read (docs/rfc-mcp-write.md §5) ---------- */
+
+  async assignmentDetails(courseIds: number[]): Promise<AssignmentDetail[]> {
+    if (!courseIds.length) return [];
+    return (await this.call("mod_assign_get_assignments", { courseids: courseIds }, AssignmentDetails)).courses.flatMap((c) => c.assignments);
+  }
+
+  submissionDetails(assignId: number): Promise<SubmissionDetails> {
+    return this.call("mod_assign_get_submission_status", { assignid: assignId }, SubmissionDetails);
+  }
+
+  forums(courseId: number) {
+    return this.call("mod_forum_get_forums_by_courses", { courseids: [courseId] }, Forums);
+  }
+
+  async discussions(forumId: number, perPage: number) {
+    return (await this.call("mod_forum_get_forum_discussions", { forumid: forumId, sortorder: -1, page: 0, perpage: perPage }, Discussions)).discussions;
+  }
+
+  posts(discussionId: number): Promise<Posts> {
+    return this.call("mod_forum_get_discussion_posts", { discussionid: discussionId, sortby: "created", sortdirection: "ASC" }, Posts);
+  }
+
+  notifications(userId: number, limit: number): Promise<Notifications> {
+    return this.call("message_popup_get_popup_notifications", { useridto: userId, newestfirst: 1, limit, offset: 0 }, Notifications);
+  }
+
+  conversations(userId: number, limit: number): Promise<Conversations> {
+    return this.call("core_message_get_conversations", { userid: userId, limitfrom: 0, limitnum: limit }, Conversations);
+  }
+
+  conversationMessages(userId: number, conversationId: number, limit: number): Promise<ConversationMessages> {
+    return this.call("core_message_get_conversation_messages", { currentuserid: userId, convid: conversationId, limitfrom: 0, limitnum: limit, newest: 1 }, ConversationMessages);
+  }
+
+  async quizzes(courseId: number) {
+    return (await this.call("mod_quiz_get_quizzes_by_courses", { courseids: [courseId] }, Quizzes)).quizzes;
+  }
+
+  async attempts(quizId: number) {
+    return (await this.call("mod_quiz_get_user_attempts", { quizid: quizId, status: "all" }, Attempts)).attempts;
+  }
+
+  bestGrade(quizId: number) {
+    return this.call("mod_quiz_get_user_best_grade", { quizid: quizId }, BestGrade);
+  }
+
+  attemptReview(attemptId: number): Promise<AttemptReview> {
+    return this.call("mod_quiz_get_attempt_review", { attemptid: attemptId, page: -1 }, AttemptReview);
+  }
+
+  async pages(courseId: number) {
+    return (await this.call("mod_page_get_pages_by_courses", { courseids: [courseId] }, Pages)).pages;
+  }
+
+  async urls(courseId: number) {
+    return (await this.call("mod_url_get_urls_by_courses", { courseids: [courseId] }, Urls)).urls;
+  }
+
+  search(query: string, courseIds: number[]): Promise<SearchResults> {
+    return this.call("core_search_get_results", { query, ...(courseIds.length ? { filters: { courseids: courseIds } } : {}), page: 0 }, SearchResults);
+  }
+
+  async calendar(from: number, to: number, courseIds: number[]) {
+    const events = courseIds.length ? { events: { courseids: courseIds } } : {};
+    return (await this.call("core_calendar_get_calendar_events", { ...events, options: { userevents: 1, siteevents: 1, timestart: from, timeend: to, ignorehidden: 1 } }, CalendarEvents)).events;
+  }
+
+  async calendarEvent(eventId: number) {
+    return (await this.call("core_calendar_get_calendar_event_by_id", { eventid: eventId }, OneCalendarEvent)).event;
+  }
+
+  /** One page of a course's participants: ids, names and roles only (docs/rfc-mcp-write.md D5). */
+  participants(courseId: number, from: number, limit: number) {
+    return this.call(
+      "core_enrol_get_enrolled_users",
+      { courseid: courseId, options: [{ name: "userfields", value: "id,fullname,roles" }, { name: "limitfrom", value: from }, { name: "limitnumber", value: limit }] },
+      Participants,
+    );
+  }
+
+  async groupOptions(choiceId: number, userId: number) {
+    return (await this.call("mod_choicegroup_get_choicegroup_options", { choicegroupid: choiceId, userid: userId }, GroupOptions)).options;
+  }
+
+  /* ---------- Claude Desktop and ChatGPT: the nine actions (docs/rfc-mcp-write.md §5). Nothing else in TutorAI writes to Moodle. ---------- */
+
+  async createUserEvent(e: { name: string; description: string; start: number; seconds: number }): Promise<number> {
+    const answer = await this.call("core_calendar_create_calendar_events", { events: [{ name: e.name, description: e.description, format: 1, timestart: e.start, timeduration: e.seconds, eventtype: "user" }] }, CreatedEvents);
+    return answer.events[0].id;
+  }
+
+  async deleteEvent(eventId: number): Promise<void> {
+    await this.call("core_calendar_delete_calendar_events", { events: [{ eventid: eventId, repeat: 0 }] }, z.unknown());
+  }
+
+  /** Both shapes the plugin reads: `responses` for a single choice, `responses_<id>` where several are allowed. */
+  async chooseGroup(choiceId: number, optionId: number): Promise<void> {
+    await this.call("mod_choicegroup_submit_choicegroup_response", { choicegroupid: choiceId, data: [{ name: "responses", value: optionId }, { name: `responses_${optionId}`, value: "true" }] }, z.unknown());
+  }
+
+  /** Plain text (format 2). Throws when Moodle refuses the message. */
+  async sendMessage(toUserId: number, text: string): Promise<void> {
+    const [sent] = await this.call("core_message_send_instant_messages", { messages: [{ touserid: toUserId, text, textformat: 2 }] }, SentMessages);
+    if (sent.msgid <= 0) throw new MoodleError("forbidden", "messagerefused");
+  }
+
+  async addDiscussion(forumId: number, subject: string, html: string): Promise<number> {
+    return (await this.call("mod_forum_add_discussion", { forumid: forumId, subject, message: html }, NewDiscussion)).discussionid;
+  }
+
+  async addPost(parentPostId: number, subject: string, html: string): Promise<number> {
+    return (await this.call("mod_forum_add_discussion_post", { postid: parentPostId, subject, message: html }, NewPost)).postid;
+  }
+
+  async deletePost(postId: number): Promise<void> {
+    if (!(await this.call("mod_forum_delete_post", { postid: postId }, StatusAnswer)).status) throw new MoodleError("forbidden", "postnotdeleted");
+  }
+
+  /** Makes the files of an uploaded draft area the student's submission. Replaces the files handed in before. */
+  async saveSubmissionFiles(assignId: number, draftItemId: number): Promise<void> {
+    const warnings = await this.call("mod_assign_save_submission", { assignmentid: assignId, plugindata: { files_filemanager: draftItemId } }, Warnings);
+    if (warnings.length) throw new MoodleError("forbidden", "submissionrefused");
+  }
+
+  async removeSubmission(assignId: number, userId: number): Promise<void> {
+    if (!(await this.call("mod_assign_remove_submission", { userid: userId, assignid: assignId }, StatusAnswer)).status) throw new MoodleError("forbidden", "submissionnotremoved");
   }
 }
 

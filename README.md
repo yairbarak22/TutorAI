@@ -22,7 +22,7 @@ TutorAI is an open-source study companion for university students. Use it in one
 Then ask Claude or ChatGPT about your courses, for example *"What's new in my courses this week?"*, *"Summarize the last lecture in Linear Algebra"* or *"What are my grades in Graph Theory so far?"*
 
 - **Always up to date:** they read Moodle and Piazza live, not a copy.
-- **Read-only:** TutorAI never changes anything in Moodle or Piazza.
+- **Read-only by default:** TutorAI never changes anything in Piazza, and changes something in Moodle only if you turn on "Actions in Moodle" for Claude or ChatGPT, which then ask you before each action.
 - **Your sign-ins stay on your computer.** Claude and ChatGPT never get your Moodle token or Piazza session. What they read goes to Anthropic or OpenAI under your own account, like any conversation with them.
 - Works in the Claude and ChatGPT desktop apps (Mac and Windows), not on the web or your phone. Moodle works at Reichman University today ([more](docs/moodle.md)). How it works: [docs/claude-desktop.md](docs/claude-desktop.md).
 

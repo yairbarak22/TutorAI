@@ -123,7 +123,7 @@ tutorai: moodle/sites.ts    registry + the site's validated public configuration
 the institution's Moodle (mobile web service: site info, enrolled courses, course contents, files)
 ```
 
-- It uses Moodle's mobile web service, the API of the official Moodle app, and only reads.
+- It uses Moodle's mobile web service, the API of the official Moodle app, and only reads, except the actions a student can let Claude or ChatGPT take ([rfc-mcp-write.md](rfc-mcp-write.md)).
 - The token stays in `~/.tutorai`; `tutorai.db` holds only which course is linked to which Moodle course and the list of files Moodle showed.
 - Listing is automatic (when a linked course's Materials tab opens, at most every six hours). Downloading and analyzing happen only when the student confirms.
 - **Design:** [rfc-moodle.md](rfc-moodle.md). **Build plan and status:** [impl-moodle.md](impl-moodle.md). **For students:** [moodle.md](moodle.md).
