@@ -241,6 +241,8 @@ test("connect only: Moodle, Piazza and ChatGPT without an AI model, then the con
   const home = page.getByTestId("connect-home");
   await expect(home.getByTestId("connect-home-courses").getByText("Graph Theory")).toBeVisible();
   await expect(home.getByTestId("connect-home-status").getByRole("button", { name: "חיבור Moodle" })).toBeVisible();
+  // With an app connected, the page asks for a star on GitHub: a plain link, opened by the student.
+  await expect(home.getByTestId("connect-home-star").getByRole("link", { name: "כוכב ב-GitHub" })).toHaveAttribute("href", "https://github.com/yairbarak22/TutorAI");
   const saved = JSON.parse(readFileSync(join(state().config, "settings.json"), "utf8")) as { connectOnly?: boolean };
   expect(saved.connectOnly).toBe(true);
 

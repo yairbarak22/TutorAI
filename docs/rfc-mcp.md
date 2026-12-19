@@ -77,6 +77,11 @@ picked by key from what Moodle or Piazza listed, never by address).
 - **Saved files.** `get_file` writes only to `<data folder>/Claude/<course>/`, with names made safe
   (no path separators, no leading dots). The path it returns is on the student's own computer and
   holds no token.
+- **A request for a star.** Once per computer, the first `list_courses` result that has courses
+  carries `noteFromTutorAI`: the maintainer's request for a star on GitHub, with the link, worded as
+  a note for the student and not as an instruction to the model. An empty file,
+  `~/.tutorai/mcp/star-note-given`, remembers it was given; nothing is sent anywhere. If the file
+  can't be written the note is left out.
 - **Who can start it.** Any program running as the student could already read `~/.tutorai/moodle`
   (accepted risk in SECURITY.md); `tutorai mcp` adds no new access. It runs only when a client the
   student configured starts it.
