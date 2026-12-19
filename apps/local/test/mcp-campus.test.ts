@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { saveSettings } from "../src/config.ts";
@@ -295,6 +295,16 @@ describe("actions", () => {
     writeFileSync(join(env.data, "secret.pdf"), "secret");
     putSubmitFile("hw1.pdf", FAKE_PDF("my homework"));
     for (const file of ["../secret.pdf", "/etc/passwd", "..\\secret.pdf", ".hidden.pdf", join(env.data, "secret.pdf")]) expect(await refusal(run("submit_assignment", args(file))), file).toContain("not a path");
+    // A link in the folder is not followed to a file elsewhere, and neither is a folder that is itself a link.
+    symlinkSync(join(env.data, "secret.pdf"), join(env.data, "Claude", "Submit", "link.pdf"));
+    expect(await refusal(run("submit_assignment", args("link.pdf")))).toContain("There is no file named");
+    mkdirSync(join(env.root, "elsewhere"));
+    writeFileSync(join(env.root, "elsewhere", "hw1.pdf"), "not the student's folder");
+    renameSync(join(env.data, "Claude", "Submit"), join(env.data, "Claude", "Submit-real"));
+    symlinkSync(join(env.root, "elsewhere"), join(env.data, "Claude", "Submit"));
+    expect(await refusal(run("submit_assignment", args("hw1.pdf")))).toContain("There is no file named");
+    rmSync(join(env.data, "Claude", "Submit"));
+    renameSync(join(env.data, "Claude", "Submit-real"), join(env.data, "Claude", "Submit"));
     putSubmitFile("notes.txt", "x");
     expect(await refusal(run("submit_assignment", args("notes.txt")))).toContain("takes only .pdf, .docx");
     putSubmitFile("big.pdf", Buffer.alloc(1001, 1));
@@ -356,6 +366,14 @@ describe("actions", () => {
     expect(await refusal(run("send_message", { course: C(), person: "person:50", text: "one more" }))).toContain(`${POSTS_PER_HOUR} messages and forum posts an hour`);
     expect(await refusal(run("reply_in_discussion", { course: C(), discussion: "discussion:5002", message: "m" }))).toContain("an hour");
     expect(mock.campus.sent).toHaveLength(POSTS_PER_HOUR);
+    // Calls sent together are counted one by one: none slips past the limit.
+    now += 3600_000 + 1000;
+    const together = await Promise.all(Array.from({ length: POSTS_PER_HOUR + 5 }, (_, i) => refusal(run("send_message", { course: C(), person: "person:51", text: `together ${i}` }))));
+    expect(together.filter((r) => r.includes("Sent to")).length).toBe(POSTS_PER_HOUR);
+    expect(mock.campus.sent).toHaveLength(POSTS_PER_HOUR * 2);
+    now -= 3600_000 + 1000;
+    mock.campus.sent.length = POSTS_PER_HOUR;
+    writeFileSync(join(paths().dir, "mcp", "actions.jsonl"), actionLog().split("\n").slice(0, POSTS_PER_HOUR).join("\n") + "\n");
     const lines = actionLog().trim().split("\n").map((l) => JSON.parse(l));
     expect(lines).toHaveLength(POSTS_PER_HOUR);
     expect(lines[0]).toEqual({ at: now, tool: "send_message", site: mock.base, target: `${C()} person:50` });

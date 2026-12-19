@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
-import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from "node:fs/promises";
+import { constants, rmSync } from "node:fs";
+import { copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { safeName } from "@tutorai/moodle";
 import { loadSettings, resetSettingsCache } from "../config.ts";
@@ -76,13 +76,30 @@ export async function mcpWriteEnabled(): Promise<boolean> {
 export const SUBMIT_FOLDER = "Submit";
 export const submitFolder = async () => join((await loadSettings()).dataDir, KEPT_FOLDER, SUBMIT_FOLDER);
 
-/** A file in that folder by its plain name: a regular file directly inside it, or null. */
+/**
+ * A file in that folder by its plain name: a regular file directly inside it, or null.
+ * A link is never followed: neither the file nor the folder may lead somewhere else on the computer.
+ */
 export async function readSubmitFile(name: string): Promise<{ bytes: Uint8Array } | null> {
   if (!name || name !== safeName(name) || name.startsWith(".") || /[\\/]/.test(name)) return null;
-  const path = join(await submitFolder(), name);
-  const info = await stat(path).catch(() => null);
-  if (!info?.isFile()) return null;
-  return { bytes: await readFile(path) };
+  const dir = await submitFolder();
+  const path = join(dir, name);
+  try {
+    if (!(await lstat(path)).isFile()) return null;
+    // `Claude/Submit` itself must be the real folder inside the data folder, not a link out of it.
+    const root = await realpath((await loadSettings()).dataDir);
+    if ((await realpath(path)) !== join(root, KEPT_FOLDER, SUBMIT_FOLDER, name)) return null;
+    // Opened without following a link, and checked again on the open file, in case it was swapped in between.
+    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      if (!(await handle.stat()).isFile()) return null;
+      return { bytes: await handle.readFile() };
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return null;
+  }
 }
 
 /** Removes folders an earlier run left behind (a crash, a killed process). */

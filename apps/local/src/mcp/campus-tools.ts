@@ -93,18 +93,29 @@ export function campusTools(h: CampusHelpers): Tool[] {
 
   /* ---------- actions: the switch, the limits, the log ---------- */
 
+  // One action at a time: the count and the record of an action are never interleaved with another's,
+  // so calls sent together cannot all pass the hourly limit.
+  let queue: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(job: () => Promise<T>): Promise<T> => {
+    const next = queue.then(job, job);
+    queue = next.catch(() => {});
+    return next;
+  };
+
   const action = (name: string, run: (args: Args) => Promise<{ site: string; target: string; result: string }>): Tool["run"] =>
-    h.guarded(async (args) => {
-      if (!writeAvailable() || !(await d.writeEnabled())) throw new ToolError(ACTIONS_OFF);
-      const now = h.nowSeconds() * 1000;
-      const lastHour = await d.actions.since(now - 3600_000);
-      if (lastHour.length >= ACTIONS_PER_HOUR) throw new ToolError(`TutorAI allows ${ACTIONS_PER_HOUR} actions in Moodle an hour, and that many were made. Nothing was changed. Try again later.`);
-      if (POSTING.has(name) && lastHour.filter((e) => POSTING.has(e.tool)).length >= POSTS_PER_HOUR)
-        throw new ToolError(`TutorAI allows ${POSTS_PER_HOUR} messages and forum posts an hour, and that many were sent. Nothing was sent. Try again later.`);
-      const done = await run(args);
-      await d.actions.add({ at: now, tool: name, site: done.site, target: done.target });
-      return done.result;
-    });
+    h.guarded((args) =>
+      oneAtATime(async () => {
+        if (!writeAvailable() || !(await d.writeEnabled())) throw new ToolError(ACTIONS_OFF);
+        const now = h.nowSeconds() * 1000;
+        const lastHour = await d.actions.since(now - 3600_000);
+        if (lastHour.length >= ACTIONS_PER_HOUR) throw new ToolError(`TutorAI allows ${ACTIONS_PER_HOUR} actions in Moodle an hour, and that many were made. Nothing was changed. Try again later.`);
+        if (POSTING.has(name) && lastHour.filter((e) => POSTING.has(e.tool)).length >= POSTS_PER_HOUR)
+          throw new ToolError(`TutorAI allows ${POSTS_PER_HOUR} messages and forum posts an hour, and that many were sent. Nothing was sent. Try again later.`);
+        const done = await run(args);
+        await d.actions.add({ at: now, tool: name, site: done.site, target: done.target });
+        return done.result;
+      }),
+    );
 
   /* ---------- lookups that an action repeats before it acts (D4) ---------- */
 
