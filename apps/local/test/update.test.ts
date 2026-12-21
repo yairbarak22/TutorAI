@@ -46,6 +46,32 @@ describe("signed releases", () => {
     expect((await u.status()).staged).toBe(true);
   });
 
+  it("puts a staged update in place when the server stops, without restarting", async () => {
+    const e = tempEnv();
+    const bin = join(e.root, "tutorai");
+    writeFileSync(bin, "old");
+    let relaunched = false;
+    const u = new Updater({ current: "0.1.0", binary: bin, publicKey: pub, fetchFn: release(data, sum, "v0.2.0", goodSig), relaunch: async () => void (relaunched = true) });
+    await u.check();
+    expect(readFileSync(bin, "utf8")).toBe("old");
+    await u.installOnExit();
+    expect(readFileSync(bin, "utf8")).toBe("signed binary");
+    expect(existsSync(`${bin}.new`)).toBe(false);
+    expect(existsSync(`${bin}.new.part`)).toBe(false);
+    expect(relaunched).toBe(false);
+    expect((await u.status()).staged).toBe(false);
+  });
+
+  it("never installs a file it didn't download and verify itself", async () => {
+    const e = tempEnv();
+    const bin = join(e.root, "tutorai");
+    writeFileSync(bin, "old");
+    writeFileSync(`${bin}.new`, "left by someone else");
+    const u = new Updater({ current: "0.1.0", binary: bin, publicKey: pub, fetchFn: release(data, sum, "v0.2.0", goodSig), relaunch: async () => {} });
+    await u.installOnExit();
+    expect(readFileSync(bin, "utf8")).toBe("old");
+  });
+
   it("rejects an old signed release re-published under a newer tag (rollback)", async () => {
     const e = tempEnv();
     const bin = join(e.root, "tutorai");

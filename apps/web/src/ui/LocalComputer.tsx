@@ -194,7 +194,7 @@ export function LocalComputerRows({ folderLabel }: { folderLabel: string }) {
         title={t("TutorAI במחשב הזה", "TutorAI on this computer")}
         desc={
           update?.staged
-            ? t(`גרסה ${update.current}. עדכון לגרסה ${update.latest} מוכן.`, `Version ${update.current}. An update to ${update.latest} is ready.`)
+            ? t(`גרסה ${update.current}. עדכון לגרסה ${update.latest} מוכן, והוא יותקן לבד בפעם הבאה ש-TutorAI ייסגר.`, `Version ${update.current}. An update to ${update.latest} is ready; it installs by itself the next time TutorAI closes.`)
             : t(`גרסה ${hello.version}. עדכונים מותקנים אוטומטית.`, `Version ${hello.version}. Updates install automatically.`)
         }
         action={

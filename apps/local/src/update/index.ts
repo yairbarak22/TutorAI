@@ -8,7 +8,8 @@ import { RELEASE_PUBLIC_KEY, verifySums } from "./signing.ts";
 
 /**
  * Self-update from GitHub Releases (RFC §8.3): download the binary for this OS/CPU and
- * SHA256SUMS, verify, stage next to the running binary, swap on restart.
+ * SHA256SUMS, verify, stage next to the running binary, and swap it in when the server stops
+ * (idle exit, Quit, or the system shutting it down) or when the student restarts to update.
  */
 
 export const REPO = "yairbarak22/TutorAI";
@@ -119,8 +120,10 @@ export class Updater {
     const data = new Uint8Array(await res.arrayBuffer());
     const got = createHash("sha256").update(data).digest("hex");
     if (got !== expected) throw new Error("checksum mismatch; update skipped");
+    // Written under another name first, so a half-written file is never taken for the update.
     const staged = `${this.o.binary}.new`;
-    await writeFile(staged, data, { mode: 0o755 });
+    await writeFile(`${staged}.part`, data, { mode: 0o755 });
+    await rename(`${staged}.part`, staged);
     this.staged = true;
     log("info", `update ${this.latest} staged`);
   }
@@ -129,6 +132,26 @@ export class Updater {
   async restart() {
     const bin = this.o.binary;
     if (!bin) return this.o.relaunch(process.execPath);
+    await this.swap(bin);
+    await this.o.relaunch(bin);
+  }
+
+  /**
+   * Called as the server stops: puts the update this process downloaded and verified in place, so
+   * the next start runs it. Never throws; on failure the running version stays and is checked again.
+   */
+  async installOnExit() {
+    const bin = this.o.binary;
+    if (!bin || !this.staged) return;
+    try {
+      if (await this.swap(bin)) log("info", `update ${this.latest} installed for the next start`);
+    } catch (e) {
+      log("warn", `update install: ${(e as Error).message}`);
+    }
+  }
+
+  /** Only a file this process staged (and verified) is ever swapped in. */
+  private async swap(bin: string): Promise<boolean> {
     const staged = `${bin}.new`;
     if (this.staged && (await exists(staged))) {
       if (process.platform === "win32") {
@@ -147,8 +170,9 @@ export class Updater {
         if (process.platform === "darwin") await adhocSign(bin);
       }
       this.staged = false;
+      return true;
     }
-    await this.o.relaunch(bin);
+    return false;
   }
 }
 

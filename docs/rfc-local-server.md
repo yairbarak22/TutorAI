@@ -216,7 +216,8 @@ Click the TutorAI icon (or run `tutorai`). See §4.3 for what happens.
 ### 8.3 Update
 - At startup, and at most once a day, the server checks `api.github.com/repos/<repo>/releases/latest`.
 - If there's a newer version, it downloads the binary, verifies `SHA256SUMS`, and swaps it in atomically (Windows: rename the running exe to `.old`, then delete it next start).
-- The page shows "Updated to vX — restart TutorAI to finish" with a **Restart** button. Settings → "Check for updates automatically" turns the check off (on by default).
+- The swap happens when the server stops (after 15 minutes without use, Quit, or the system stopping it), so the next start runs the new version without the student doing anything. Only a file that this same process downloaded and verified is swapped in, and it is written under a temporary name first, so a half-written download is never used.
+- Settings also shows "An update to vX is ready" with a **Restart to update** button, for a student who wants it now. Settings → "Check for updates automatically" turns the check off (on by default).
 
 ### 8.4 Uninstall
 `tutorai uninstall` removes the binary, the launcher, and `~/.tutorai`. It **never deletes the data folder**, and it says where that folder is. Settings shows the same command.
