@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { readJson, writePrivate } from "../../config.ts";
 import { log } from "../../log.ts";
 import { configDir, moodleHandlerApp, paths } from "../../paths.ts";
-import { BUNDLE_ID, installMac, removeMac, type MacHandlerSpec } from "./macos.ts";
+import { BUNDLE_ID, installMac, isBundleId, previousHandler, removeMac, type MacHandlerSpec } from "./macos.ts";
 
 /**
  * The temporary handler for `moodlemobile://` links (docs/rfc-moodle.md §6.3). It exists only while
- * a sign-in is pending, never replaces another program's registration, and is removed afterwards.
+ * a sign-in is pending. When another program (such as the Moodle desktop app) opens those links, ours
+ * takes over for the sign-in and hands them back when it is removed.
  * Where it can't be installed, sign-in falls back to copying the link by hand ("manual" mode).
  *
  * v1: macOS. Windows stays manual until its registry handler is verified; Linux is manual.
@@ -29,13 +30,20 @@ export interface HandlerOptions {
   /** macOS: where the app is created. Only this path is ever created or deleted. */
   app?: string;
   /** Tests: stand-ins for the system steps. */
-  mac?: { install(spec: MacHandlerSpec): Promise<boolean>; remove(app: string): Promise<void> };
+  mac?: {
+    /** The bundle id of the program that opens the links now, when it isn't ours. */
+    previous(): Promise<string | null>;
+    install(spec: MacHandlerSpec): Promise<boolean>;
+    remove(app: string, previous?: string | null): Promise<void>;
+  };
 }
 
 interface Marker {
   platform: "darwin";
   app: string;
   bundleId: string;
+  /** The program that opened the links before ours, to hand them back to. */
+  previous?: string | null;
 }
 
 export const noHandler: Handler = { install: async () => false, remove: async () => {}, cleanup: async () => {} };
@@ -44,7 +52,7 @@ export function createHandler(opts: HandlerOptions): Handler {
   const platform = opts.platform ?? process.platform;
   const forcedOff = () => process.env.TUTORAI_MOODLE_HANDLER === "off";
   const app = opts.app ?? moodleHandlerApp();
-  const mac = opts.mac ?? { install: installMac, remove: removeMac };
+  const mac = opts.mac ?? { previous: previousHandler, install: installMac, remove: removeMac };
   const marker = () => paths().moodleHandler;
 
   // Install and remove never overlap: a removal that arrives while the app is being built waits
@@ -70,7 +78,9 @@ export function createHandler(opts: HandlerOptions): Handler {
     const ours = (m?.platform === "darwin" && m.bundleId === BUNDLE_ID && m.app === app) || (!forcedOff() && existsSync(app));
     if (!ours) return void (await rm(marker(), { force: true }));
     try {
-      await mac.remove(app);
+      // Only a plain bundle id that isn't ours is handed the links back.
+      const previous = isBundleId(m?.previous) && m.previous !== BUNDLE_ID ? m.previous : null;
+      await mac.remove(app, previous);
       await rm(marker(), { force: true });
     } catch (e) {
       // Keep the marker: the next start tries again.
@@ -84,8 +94,10 @@ export function createHandler(opts: HandlerOptions): Handler {
         if (forcedOff() || platform !== "darwin") return false;
         await removeNow();
         try {
-          // The marker is written first, so a crash in the middle is still cleaned up next time.
-          await writePrivate(marker(), JSON.stringify({ platform: "darwin", app, bundleId: BUNDLE_ID } satisfies Marker));
+          const previous = await mac.previous().catch(() => null);
+          // The marker is written first, so a crash in the middle is still cleaned up (and the links
+          // handed back) next time.
+          await writePrivate(marker(), JSON.stringify({ platform: "darwin", app, bundleId: BUNDLE_ID, previous } satisfies Marker));
           const ok = await mac.install({ app, command: opts.command, cwd: opts.cwd ?? process.cwd(), configDir: configDir(), inbox: paths().moodleInbox });
           if (!ok) await removeNow();
           return ok;
