@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -88,5 +88,39 @@ describe.skipIf(!enabled)("macOS sign-in handler", () => {
     expect(await currentHandler()).toBeNull();
     expect(existsSync(APP)).toBe(false);
     running = await serve({ port: 5300 + Math.floor(Math.random() * 300), moodle, services: { settings: async () => ({}) as never, claudeCode: {} as never, chatgpt: {} as never } });
+  }, 60_000);
+
+  it("takes the links over from another program (like the Moodle desktop app) and hands them back", async () => {
+    if (await currentHandler()) return; // a real program owns the scheme here: leave it alone
+    // A stand-in for the Moodle desktop app, set as the program that opens moodlemobile links.
+    const OTHER = join(homedir(), "Applications", "TutorAI Test Moodle Stand-in.app");
+    const OTHER_ID = "io.github.yairbarak22.tutorai.test-standin";
+    const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister";
+    const run = (file: string, args: string[]) => new Promise<void>((resolve, reject) => execFile(file, args, (e) => (e ? reject(e) : resolve())));
+    const work = mkdtempSync(join(tmpdir(), "tutorai-standin-"));
+    try {
+      writeFileSync(join(work, "s.applescript"), "on open location u\nend open location\n");
+      await run("/usr/bin/osacompile", ["-o", OTHER, join(work, "s.applescript")]);
+      const plist = join(OTHER, "Contents", "Info.plist");
+      await run("/usr/bin/plutil", ["-replace", "CFBundleIdentifier", "-string", OTHER_ID, plist]);
+      await run("/usr/bin/plutil", ["-replace", "LSUIElement", "-bool", "true", plist]);
+      await run("/usr/bin/plutil", ["-insert", "CFBundleURLTypes", "-json", '[{"CFBundleURLName":"t","CFBundleURLSchemes":["moodlemobile"]}]', plist]);
+      await run("/usr/bin/codesign", ["--force", "--sign", "-", OTHER]);
+      await run(LSREGISTER, ["-f", OTHER]);
+      await run("/usr/bin/osascript", ["-l", "JavaScript", "-e", `ObjC.import("CoreServices"); $.LSSetDefaultHandlerForURLScheme($("moodlemobile"), $("${OTHER_ID}"))`]);
+      await expect.poll(currentHandler, { timeout: 5000 }).toBe(OTHER);
+
+      const { start, passport } = await begin();
+      expect(start.mode).toBe("auto");
+      expect(await currentHandler()).toBe(APP);
+      await open(mock.launchLink(passport));
+      await expect.poll(async () => (await moodle.status()).connections.length, { timeout: 20_000, interval: 300 }).toBe(1);
+      expect(existsSync(APP)).toBe(false);
+      await expect.poll(currentHandler, { timeout: 5000 }).toBe(OTHER); // handed back
+    } finally {
+      await run(LSREGISTER, ["-u", OTHER]).catch(() => {});
+      rmSync(OTHER, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
   }, 60_000);
 });

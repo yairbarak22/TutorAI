@@ -63,7 +63,7 @@ Everything here was checked on 2026-11-27. "Source" rows refer to `moodle/moodle
 | **D1. Token + mobile web service** is the data layer. | F1. Structured JSON, stable across Moodle versions and themes, used by every mature client. |
 | **D2. v1 runs in TutorAI Local only.** The website shows what the feature does and how to install TutorAI Local. | F8: file download from a web page fails at Reichman, the first pilot. F4: the one-click hand-back needs a program on the computer. The token stays out of the browser, like the ChatGPT tokens. One code path to test. A web transport is sketched in §13. |
 | **D3. Sign in through the site's own page in the student's own browser** wherever the site supports it. TutorAI never sees a password there. | Same principle as the Claude and ChatGPT connections. Works with MFA, OTP and whatever the institution adds later. |
-| **D4. Hand-back by a temporary `moodlemobile://` handler** on macOS and Windows, installed when the student starts a sign-in and removed when it finishes or times out. If another program already handles that scheme, TutorAI does not take it over. | F3, F4, F12. Temporary keeps the official Moodle app's behaviour intact the rest of the time. |
+| **D4. Hand-back by a temporary `moodlemobile://` handler** on macOS and Windows, installed when the student starts a sign-in and removed when it finishes or times out. If another program (such as the Moodle desktop app) already handles that scheme, TutorAI takes it over for the sign-in and hands it back afterwards. | F3, F4, F12. Temporary keeps the official Moodle app's behaviour intact the rest of the time. Changed after a student with the Moodle desktop app installed was sent to copy-and-paste and could not copy the link: clicking it opened the Moodle app. |
 | **D5. Copy-and-paste of the link is always available** in the same screen, and is the only mode on Linux in v1. | Covers browsers and systems where D4 fails. It is error-prone (F11), so it is the fallback, not the main path. |
 | **D6. No stored passwords, no scripted SSO, no User-Agent spoofing, no HTML scraping.** | Stored passwords and TOTP seeds are a liability and break with MFA. Spoofing the Moodle app (F9) misrepresents the client. Scraping breaks on every theme and upgrade (Moodle Buddy, Noodle and the BGU extensions all report it). |
 | **D7. Import is an explicit choice.** Refreshing the file list is automatic; downloading and analyzing happen when the student confirms. | Analysis spends the student's tokens or plan limit. One Reichman course had 109 MB of PDFs. |
@@ -275,7 +275,7 @@ Rules for both:
 
 - Installed only while a sign-in is pending. Removed on success, failure, cancel, expiry, replacement by a new sign-in, and on every way the server stops. `lifecycle.ts` gains one `beforeExit()` step that `shutdown`, the update `relaunch` and `Running.close()` all run before they do anything else; it calls the Moodle service's `cleanup()`, and it is tested directly.
 - A marker file `~/.tutorai/moodle/handler.json` records exactly what was installed. At start-up, and in `tutorai uninstall`, a leftover is removed **only if what is registered now is still what the marker describes**; a registration someone else made since is left alone.
-- **Never replace someone else's handler.** If any program is registered for `moodlemobile` before we start, or ours is not the one the system reports after installing, the mode is `manual`.
+- **Take over, then hand back.** If another program opens `moodlemobile` links when the sign-in starts, the marker records it, ours becomes the default for the sign-in, and removal makes that program the default again (also when the removal happens at the next start, after a crash). If ours is not the one the system reports after installing, the mode is `manual`.
 - The handler does one thing: pass the link to this TutorAI. The command it runs is given to the Moodle service when it is created: by default this server's own start command with absolute paths (the binary; in a source checkout, `node`, the loader and the script, none of them relative to a working folder), and in tests whatever the test passes. It is followed by `moodle-link` and `--config <this server's config folder>`, so the link reaches the server that installed the handler and not another one.
 - `moodle-link` takes the first `--config` it is given, reads `run.json` in that folder and posts the link to `POST /control/moodle-link` with the control secret. It prints nothing and always exits 0. It sends something only when, apart from `--config <dir>`, there is exactly one more argument and that argument is a link matching `^moodlemobile://token=([A-Za-z0-9+/=_-]|%[0-9A-Fa-f]{2})+[/#]?$` (at most 1024 characters). Anything else, including any extra argument, means nothing is sent.
 - All system tools are run with `execFile`, absolute paths, no shell, 5 s timeouts each. Any failure, or any path that cannot be embedded safely (rules below), means `manual` mode, never an error for the student.
@@ -289,6 +289,7 @@ Rules for both:
 /usr/bin/plutil -insert CFBundleURLTypes -json '[{"CFBundleURLName":"Moodle sign-in","CFBundleURLSchemes":["moodlemobile"]}]' "<app>/Contents/Info.plist"
 /usr/bin/codesign --force --sign - "<app>"
 <lsregister> -f "<app>"            # …/LaunchServices.framework/Versions/A/Support/lsregister
+/usr/bin/osascript -l JavaScript   # LSSetDefaultHandlerForURLScheme("moodlemobile", our bundle id)
 ```
 
 The script writes the link to a file instead of putting it on a command line, so the token never appears in the process list:
@@ -311,8 +312,9 @@ end open location
 - `<inbox>` is `<config>/moodle/inbox` (mode 0700). `--from-file` exists on macOS only; the path must be inside the inbox; the file is read and deleted whether or not the server is running. `cleanup()` empties the inbox.
 - `<command>` is each part of the handler command as `quoted form of "<part>"`, joined with spaces. On macOS the only extra argument is `--from-file <path>` in place of the link.
 - Every embedded path is written as an AppleScript string literal. If any contains `"`, `\`, a line break or a control character, the mode is `manual`. Spaces and non-ASCII letters are fine.
-- The before and after checks ask the system which app opens `moodlemobile://x` (`NSWorkspace.URLForApplicationToOpenURL` through `/usr/bin/osascript -l JavaScript`).
-- Removal: `lsregister -u`, then delete the app.
+- The before and after checks ask the system which app opens `moodlemobile://x` (`NSWorkspace.URLForApplicationToOpenURL` through `/usr/bin/osascript -l JavaScript`). Before installing, the bundle id of that app, if it is not ours, goes into the marker as `previous`.
+- Setting the default (`LSSetDefaultHandlerForURLScheme`) shows no prompt for a scheme like this one; verified on macOS 27. The bundle id is passed as an argument, never written into the script, and only a plain bundle id (letters, digits, dots, hyphens) is ever passed.
+- Removal: `lsregister -u`, delete the app, then `LSSetDefaultHandlerForURLScheme("moodlemobile", previous)`. Even without that last step the system falls back to the other program once ours is gone.
 
 **Windows** (to verify, S1). Per-user registry, no administrator rights:
 
@@ -539,7 +541,7 @@ A new section in `SECURITY.md` ("Moodle connection"). Rules every change must ke
 - **Untrusted configuration.** A site's `wwwroot` and `launchurl` are used only after the checks of §5.2. The page opens only an `https:` launch address, as a `noopener noreferrer` link.
 - **No address from the page** after `resolve`. Sites are referred to by server-issued keys and files by keys from Moodle's listing; the server refuses any file address that is not the site's own `webservice/pluginfile.php`.
 - **Link acceptance.** A link is accepted only during a pending sign-in and only with the site-and-passport hash (§6.4). The control route requires the secret from `run.json` and answers nothing.
-- **The handler** exists only during a sign-in, never replaces another program's registration, is tied to the server that installed it, and is removed on every exit path (§6.3).
+- **The handler** exists only during a sign-in, takes over another program's registration only for the sign-in and hands it back, is tied to the server that installed it, and is removed on every exit path (§6.3).
 - **Downloads** stay inside the data folder (`DataFolder`), are limited in size and checked by type; a stored file is only ever opened with an inert MIME type (`safeMimeFor`).
 - **Network.** The server contacts a Moodle host only after the student chose it, only through `moodle/http.ts`, and only on the paths of §5.4. `AGENTS.md`'s "no new external network calls" gains this one, explicitly.
 - **Read-only.** TutorAI calls only functions that read. It never submits, posts, marks or changes anything in Moodle. (Later: [rfc-mcp-write.md](rfc-mcp-write.md) lets Claude Desktop and the ChatGPT app take nine actions, behind a switch that is off by default.)
@@ -605,7 +607,7 @@ Not in v1. Nothing in v1 blocks it.
 | An institution dislikes a third-party client on its mobile service | Read-only, paced, honestly identified (D12, D13); one release can turn off that institution (`disabled`) or the whole feature (§4.4). The maintainer decided not to approach Reichman's IT before the pilot. |
 | The automatic hand-back fails on some browser or system | Manual mode is always in the same screen (D5); handler tests in CI on macOS and Windows; S2 before M4 |
 | The manual page behaves differently in some browser (F5) | S2 runs before the connect screen is built (W3); the wording follows what each browser shows |
-| Another program owns `moodlemobile` | Detected before and after; manual mode; never replaced (D4) |
+| Another program owns `moodlemobile` | Recorded in the marker; ours takes over for the sign-in and hands it back on every exit path, including the next start after a crash (D4) |
 | Yearly site changes break the registry | Templates plus live probing (§5.2); the paste-an-address path; registry fixes are data-only PRs |
 | A site's anti-bot layer blocks downloads | Pacing, stop on the first challenge, a clear message (§9); per-institution `paceMs` |
 | Large courses spend a plan's limit | Explicit import with totals shown (D7); the existing pause-and-resume on plan limits |

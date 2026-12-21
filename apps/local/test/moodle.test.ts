@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { request } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MoodleDownloadEvent, MoodleDownloadRequest } from "@tutorai/local-api";
@@ -316,10 +316,11 @@ describe("signing in, when things overlap", () => {
 
 describe("the sign-in handler's bookkeeping", () => {
   const app = () => join(env.root, "Applications", "TutorAI Moodle Sign-in.app");
-  function fakeMac(opts: { delayMs?: number; ok?: boolean; failRemove?: boolean } = {}) {
-    const state = { installs: 0, removes: 0 };
+  function fakeMac(opts: { delayMs?: number; ok?: boolean; failRemove?: boolean; previous?: string | null } = {}) {
+    const state = { installs: 0, removes: 0, handedBack: [] as (string | null | undefined)[] };
     return {
       state,
+      previous: async () => opts.previous ?? null,
       install: async () => {
         await new Promise((r) => setTimeout(r, opts.delayMs ?? 0));
         if (opts.ok === false) return false;
@@ -327,8 +328,9 @@ describe("the sign-in handler's bookkeeping", () => {
         state.installs++;
         return true;
       },
-      remove: async (p: string) => {
+      remove: async (p: string, previous?: string | null) => {
         if (opts.failRemove) throw new Error("busy");
+        state.handedBack.push(previous);
         const { rmSync } = await import("node:fs");
         rmSync(p, { recursive: true, force: true });
         state.removes++;
@@ -381,6 +383,33 @@ describe("the sign-in handler's bookkeeping", () => {
     await handler(fakeMac()).cleanup();
     expect(existsSync(app())).toBe(false);
     expect(existsSync(paths().moodleHandler)).toBe(false);
+  });
+
+  it("takes the links over from another program and hands them back, also after a crash", async () => {
+    const mac = fakeMac({ previous: "com.moodle.moodledesktop" });
+    const h = handler(mac);
+    expect(await h.install()).toBe(true);
+    expect(JSON.parse(readFileSync(paths().moodleHandler, "utf8"))).toMatchObject({ previous: "com.moodle.moodledesktop" });
+    await h.remove();
+    expect(mac.state.handedBack).toEqual(["com.moodle.moodledesktop"]);
+
+    // A crash left the marker behind: the next start still hands the links back.
+    await handler(fakeMac({ previous: "com.moodle.moodledesktop" })).install();
+    const next = fakeMac();
+    await handler(next).cleanup();
+    expect(next.state.handedBack).toEqual(["com.moodle.moodledesktop"]);
+  });
+
+  it("hands the links back only to a plain bundle id that isn't ours", async () => {
+    mkdirSync(app(), { recursive: true });
+    mkdirSync(dirname(paths().moodleHandler), { recursive: true });
+    for (const previous of ['x" & do shell script "rm', "io.github.yairbarak22.tutorai.moodle", 42]) {
+      writeFileSync(paths().moodleHandler, JSON.stringify({ platform: "darwin", app: app(), bundleId: "io.github.yairbarak22.tutorai.moodle", previous }));
+      const mac = fakeMac();
+      await handler(mac).cleanup();
+      expect(mac.state.handedBack).toEqual([null]);
+      mkdirSync(app(), { recursive: true });
+    }
   });
 
   it("does nothing when switched off or on another system", async () => {
