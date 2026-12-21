@@ -129,6 +129,8 @@ export async function serve(opts: ServeOptions = {}): Promise<Running> {
     updater.stop();
     clearInterval(watchdog);
     await closeServer();
+    // A downloaded update goes in place now, so the next start runs it without asking the student.
+    await updater.installOnExit();
     const run = await readRun();
     if (run?.pid === process.pid) await rm(paths().run, { force: true });
     await unlock();
